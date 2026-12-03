@@ -1,0 +1,22 @@
+实拍选区的跨软件对照
+
+在刃边模式打开 TIFF，选择整张 24 × 32 图像。使用默认四倍过采样、默认窗函数和原始方向，像素尺寸留空。以下频率以 cycles/pixel 表示。
+
+输入                    Resolution Studio 1.6.0                 IQ Analyzer
+                        MTF50      MTF20      MTF10             MTF50      MTF20      MTF10
+camera-edge.tif         0.28323    0.44487    未达到            0.24425    0.36963    0.49465
+camera-edge-blur.tif    0.12493    0.19064    0.22678           0.12062    0.18484    0.22202
+
+第一行是自然场景中的外套边缘。原始 ROI 较小，倾角约 12°；Studio 报告倾角偏大。两种算法在 MTF20 上相差约 0.075 cycles/pixel，MTF10 是否在奈奎斯特以内达到也有分歧。这一结果应随质量提示一起保留。
+第二行在同一照片上施加已知平滑后取同一个 ROI，两种算法的 MTF20 和 MTF10 分别相差约 0.0058 和 0.0048 cycles/pixel。两行来自同一次摄影，不能当作两次独立曝光。该照片没有探测器像素尺寸、线性响应测量或绝对 MTF 标定，数值用于检查软件处理的一致性。
+
+制备和复算
+原图为摄影者 Lav Varshney 以 CC0 提供的 scikit-image v0.25.2 camera.png。把 8 位亮度按 sRGB 逆传递函数转换到 0–1，并按 float32 保存。这个传递函数是制备时采用的假设。取原图坐标 x=100..131、y=116..139（从 0 计），转置后得到两个 TIFF 的方向。平滑版本先在整张线性化图像上施加 σ=1.4 像素的高斯滤波，然后裁切、转置。选区按边缘两侧平坦程度及逐行峰位置的直线拟合残差挑选。
+IQ Analyzer 使用源文件 iqa/sfr.py 中的 compute_sfr，四倍过采样，用其 _first_crossing 在 0–0.5 cycles/pixel 寻找各阈值的首次交点。源码包 test/reference_camera.py 可从核验过的两个输入文件复算参考数据。SciPy 版本 1.16.3。该独立实现只参与参考数据制备，程序运行及常规构建无需安装它。
+
+数据与来源
+https://scikit-image.org/docs/0.25.x/api/skimage.data.html#skimage.data.camera
+https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/data/camera.png
+https://github.com/AllisonBowman/iq-analyzer/blob/b8835872e2972746b24868ac4d182a8118992d2c/iqa/sfr.py
+camera.png    SHA-256 b0793d2adda0fa6ae899c03989482bff9a42d3d5690fc7e3648f2795d730c23a
+sfr.py        SHA-256 d5c87e76058eb7d432b9d4a0624fe6d21b956a0f0807d735ed2bde18b48ac762
