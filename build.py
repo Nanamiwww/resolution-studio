@@ -136,7 +136,7 @@ def files(folder):
 
 def project_bytes(path):
     data = path.read_bytes()
-    if path.suffix in {".java", ".py", ".sh", ".bat", ".yml", ".md", ".txt"} or path.name in {".gitignore", ".gitattributes"}:
+    if path.suffix in {".java", ".py", ".sh", ".bat", ".yml", ".md", ".txt", ".cff"} or path.name in {".gitignore", ".gitattributes", "LICENSE"}:
         return data.replace(b"\r\n", b"\n")
     return data
 
@@ -144,6 +144,18 @@ def project_bytes(path):
 def project_files(folder, suffixes):
     return {p.relative_to(folder).as_posix(): project_bytes(p) for p in folder.rglob("*")
             if p.is_file() and p.suffix in suffixes and "__pycache__" not in p.parts}
+
+
+def portable_manual():
+    """Keep the offline Notepad edition in sync with the online guide and history."""
+    sections = [(ROOT / name).read_text(encoding="utf-8").strip()
+                for name in ("docs/manual.md", "CHANGELOG.md")]
+    guide = "\n\n".join(sections) + "\n"
+    guide = re.sub(r"(?m)^!\[.*?\]\(.*?\)\n", "", guide)
+    guide = re.sub(r"(?m)^#{1,4} ", "", guide)
+    guide = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\n]+)\)", r"\1 (\2)", guide)
+    guide = re.sub(r"\[([^\]\n]+)\]\([^)]+\)", r"\1", guide)
+    return guide.replace("`", "").replace("\n", "\r\n").encode("utf-8-sig")
 
 
 def package_jars(work, version):
@@ -190,28 +202,31 @@ def main():
         contents = {}
         samples = project_files(ROOT / "samples", {".tif",".txt"})
         for directory, entries in [("src",project_files(ROOT / "src",{".java"})), ("test",project_files(ROOT / "test",{".java",".py"})),
-                                   ("samples",samples), (".github",project_files(ROOT / ".github",{".yml"}))]:
+                                   ("samples", samples), (".github", project_files(ROOT / ".github", {".yml", ".md"})),
+                                   ("docs", project_files(ROOT / "docs", {".md", ".png"})),
+                                   ("scripts", project_files(ROOT / "scripts", {".py"})),
+                                   ("licenses", project_files(ROOT / "licenses", {".txt"}))]:
             contents.update({directory + "/" + k: v for k, v in entries.items()})
-        for name in ["README.md", "使用说明.txt", "build.py", "build.sh", "launcher.bat", "to_gbk.py",
-                     "ImageJ-LICENSE.txt", "FlatLaf-LICENSE.txt", ".gitattributes", ".gitignore"]:
+        for name in ["README.md", "README.en.md", "CHANGELOG.md", "CITATION.cff", "LICENSE",
+                     "使用说明.txt", "build.py", "build.sh", "launcher.bat", "to_gbk.py", ".gitattributes", ".gitignore"]:
             contents[name] = project_bytes(ROOT / name)
-        for picture in ROOT.glob("showcase*.png"):
-            contents[picture.name] = picture.read_bytes()
         write_zip(source, {prefix + "-src/" + k: v for k, v in contents.items()})
         launcher = work / "launcher.bat"
         subprocess.run([sys.executable, str(ROOT / "to_gbk.py"), str(ROOT / "launcher.bat"), str(launcher)], check=True)
-        release = work / (prefix + ".zip")
+        release = work / (prefix + "-app.zip")
         bundle = {"Resolution-Studio.jar": standalone.read_bytes(), "插件版/Resolution_Studio.jar": plugin.read_bytes(),
                   "启动 Resolution Studio.bat": launcher.read_bytes(), "源码.zip": source.read_bytes(),
-                  "使用说明.txt": (ROOT / "使用说明.txt").read_text(encoding="utf-8-sig").replace("\n", "\r\n").encode("utf-8-sig")}
-        for name in ["ImageJ-LICENSE.txt", "FlatLaf-LICENSE.txt"]:
-            bundle["licenses/" + name] = project_bytes(ROOT / name)
+                  "使用说明.txt": portable_manual(), "LICENSE": contents["LICENSE"]}
+        bundle.update({name: data for name, data in contents.items() if name.startswith("licenses/")})
         bundle.update({"示例图像/" + k: v for k, v in samples.items()})
         write_zip(release, {prefix + "/" + k: v for k, v in bundle.items()})
         sums = work / "SHA256SUMS.txt"
         sums.write_bytes("".join(digest(p) + "  " + p.name + "\n" for p in (release, source)).encode())
+        notes = work / "RELEASE_NOTES.md"
+        subprocess.run([sys.executable, str(ROOT / "scripts/release_notes.py"), "v" + version, str(sums),
+                        "--output", str(notes)], check=True)
         DIST.mkdir(exist_ok=True)
-        for path in (standalone, plugin, source, release, sums):
+        for path in (standalone, plugin, source, release, sums, notes):
             path.replace(DIST / path.name)
         print("Built and verified", prefix)
 

@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use Resolution Studio in your research, please cite the version used."
+type: software
+title: "Resolution Studio"
+authors:
+  - name: "Nanamiwww"
+repository-code: "https://github.com/Nanamiwww/resolution-studio"
+url: "https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.6.0"
+version: "1.6.0"
+date-released: "2026-12-03"
+license: MIT
+keywords:
+  - spatial resolution
+  - slanted-edge MTF
+  - line-pair CTF
+  - ImageJ
+  - Fiji
