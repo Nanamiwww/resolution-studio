@@ -1,79 +1,48 @@
-![Resolution Studio：刃边 MTF 与线对卡 CTF 空间分辨率分析](showcase-cover-v2.png)
-
 # Resolution Studio
 
-用于图像空间分辨率分析的桌面工具，提供 **刃边 MTF** 与 **线对卡 CTF** 两种测量模式。支持独立运行，也可作为 ImageJ / Fiji 插件使用。
+**[下载最新版](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · [English](README.en.md) · [使用手册](docs/manual.md) · [更新记录](CHANGELOG.md) · [问题反馈](https://github.com/Nanamiwww/resolution-studio/issues/new/choose)
 
-**[下载最新版本](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · **[完整使用说明](使用说明.txt)** · **[问题反馈](https://github.com/Nanamiwww/resolution-studio/issues)**
+用刃边图测量调制传递函数（MTF），或用线对卡测量对比度传递函数（CTF）。在同一窗口核对选区、曲线、阈值读数和质量提示，可保存项目并导出 CSV 数据与 PNG 图表。
+
+[![最新版本](https://img.shields.io/github/v/release/Nanamiwww/resolution-studio)](https://github.com/Nanamiwww/resolution-studio/releases/latest) [![Windows 和 Ubuntu 构建与测试](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) [![自有代码 MIT 许可](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+<p align="center"><img src="docs/images/banner.png" width="650" alt="Resolution Studio 空间分辨率分析原理示意"></p>
 
 ## 下载与启动
 
-完整解压 `Resolution-Studio-1.6.0.zip` 后使用。历史版本也可在 [Releases](https://github.com/Nanamiwww/resolution-studio/releases) 的 **Assets** 中下载。
+在发布页顶部选择**应用完整包**，全部解压。Windows 独立版和 ImageJ / Fiji 插件在同一份 ZIP 中。[前往下载](https://github.com/Nanamiwww/resolution-studio/releases/latest)
 
-| 使用方式 | 操作 | 运行要求 |
-| --- | --- | --- |
-| Windows 独立版 | 双击 `启动 Resolution Studio.bat` | Java 8 或更新版本 |
-| ImageJ / Fiji 插件 | 将 `插件版/Resolution_Studio.jar` 复制到 ImageJ / Fiji 的 `plugins` 文件夹，重启后选择 **Plugins → Resolution Studio** | 已安装 ImageJ 或 Fiji |
+| 使用方式 | 启动步骤 |
+| --- | --- |
+| Windows 独立版 | 双击 `启动 Resolution Studio.bat`。需要 Java 8 或更新版本。启动器会查找本机或 ImageJ / Fiji 自带的 Java。完整包内含 ImageJ 1.54u 内核，Java 运行时需另备。 |
+| ImageJ / Fiji 插件 | 将 `插件版/Resolution_Studio.jar` 复制到 ImageJ 或 Fiji 的 `plugins` 目录，重启后选择 **Plugins → Resolution Studio**。已打开的图像和选区会一同导入。 |
 
-独立版已包含 ImageJ 1.54u 内核与界面库，不需要另装 ImageJ；**下载不包含 Java 运行时**。Windows 启动器会查找已安装或 ImageJ / Fiji 自带的 Java，找不到时会给出中文提示。
+## 用随包样本做第一次测量
 
-首次启动后启动器会生成本机的 `java-path.cfg`。完整包附有模拟示例、公开实拍图像的参考选区、使用说明、源码包与第三方许可文件。
+1. 在刃边模式打开 `示例图像/实拍参考/camera-edge-blur.tif`。这是一张照片经平滑后裁取的 24 × 32 像素选区。像素尺寸留为 0，保留默认四倍过采样。
+2. 框选整幅图像。结果卡显示 **MTF20 为 0.191、MTF10 为 0.227 cycles/pixel**。一并查看刃边倾角提示。测量有物理标定的图像时，可用 lp/mm 报告频率。
+3. 点「项目」保存 `.rsproj`，或点「导出」保存曲线和图表。样本说明提供了同一选区在另一套软件中的读数、制备步骤和比较限制。[实拍参考说明](samples/实拍参考/参考说明.txt)
 
-## 主要功能
+![Windows 独立版中的实拍刃边选区、拟合线、MTF 曲线和阈值读数](docs/images/standalone.png)
 
-从一张图像出发，完成像素标定、选区分析、曲线对比与结果导出。两种模式对应不同的测试图像，可按测量对象选择：
+<details>
+<summary>查看 ImageJ 插件中的线对卡分析</summary>
 
-| 分析模式 | 输入与操作 | 主要输出 |
-| --- | --- | --- |
-| **刃边 MTF** | 在包含明暗边界的图像中选择矩形区域，检查刃边方向和质量提示 | ESF、LSF、MTF 曲线与 MTF20 / MTF10 |
-| **线对卡 CTF** | 提取条纹灰度剖面，检查峰谷分组、标称频率及参照组 | 分组对比度、CTF 曲线与带条件说明的分辨率结果 |
+在 ImageJ 中打开随包的模拟线对卡，画一条横穿条纹的直线，再启动插件。插件沿用这条线和线宽。下图中最高可分辨线组为 6.00 lp/mm，阈值交点带有「估计」标记。解读结果时请保留标称频率、参照组和判定条件。
 
-![刃边 MTF 与线对卡 CTF 的分析原理示意](showcase-principles-v2.png)
+![ImageJ 插件导入 50 µm 模拟线对卡，显示剖面选线、线组和 CTF 曲线](docs/images/plugin.png)
 
-*封面与上图为生成的原理示意，不是软件截图或实测结果。*
+</details>
 
-- **刃边 MTF**：矩形选区分析，显示 MTF、ESF、LSF、MTF20 / MTF10、刃边倾角及质量提示。
-- **线对卡分析**：灰度剖面、峰谷分组、对比度与 CTF；支持手动分组、标称频率、参照组和分辨率判定。
-- **标定与图像处理**：手动或按已知长度标定像素尺寸，显示标定来源；支持多帧图像及颜色 / 灰度处理选择。
-- **导入与导出**：支持 TIFF、DICOM、PNG 等图像和 RAW 导入；导出 CSV 数据、PNG 图表及结果摘要。
-- **项目与对比**：保存 `.rsproj` 项目，叠加历史曲线，并保留测量参数、来源和警告信息。
+## 测量与复核
 
-## 典型工作流程
+| 模式 | 选区与可核对的结果 |
+| --- | --- |
+| 刃边 MTF | 框选矩形，查看 ESF、LSF、MTF 曲线及 MTF20、MTF10。可将多个 ROI 加入对比，按样品、方向和方法分别统计。帧间汇总对各帧均值等权。 |
+| 线对卡 CTF | 横穿条纹提取灰度剖面，核对各组峰谷、标称频率及参照组。结果卡会注明插值、估计、区间或下限。 |
 
-![图像导入、标定、分析、导出及 1.5.3 更新重点](showcase-workflow.png)
+支持 TIFF、多帧图像、DICOM、常见位图和 RAW 导入。导出时保留像素尺寸来源、帧、处理方式和质量提示。[完整手册](docs/manual.md) · [源码构建](docs/build.md)
 
-1. **导入并核对图像**：确认帧、颜色处理方式及像素数值来源；RAW 文件需填写对应的格式参数。
-2. **确认像素标定**：手动设置像素尺寸，或使用已知长度标定，并检查单位。
-3. **选择分析模式**：刃边模式检查选区和质量提示；线对卡模式核对峰谷分组、标称频率和参照组。
-4. **保留分析记录**：保存项目以便继续分析，或导出 CSV、PNG 图表与摘要用于整理结果。
+## 许可与科研引用
 
-## 1.6.0 的改进
-
-- 水平、竖直线对剖面沿原始像素中心取样。反推像素间距时优先使用手动指定的线组。如果同一组实测周期能对应多套标称值，界面列出候选间距及线组，让使用者核实。
-- ImageJ 导入保留当前堆栈切片或 Z/T 位置、直线选区与线宽。首次保存前编辑了选区、分组或标定时，关闭及换图前可以先保存项目。内存图像随项目保存在同目录的 TIFF 快照中。
-- 刃边分析统计并剔除 NaN 与无穷大像素，有效覆盖不足时说明原因。无符号 32 位 RAW 的测量保留整数精度，支持大小端和多帧。
-- 在刃边模式将各 ROI 加入对比，再到导出菜单选择「按样品和方向汇总重复测量」。明细保留每个 ROI 的阈值、来源、帧与警告。逐 ROI 和来源帧间的汇总分别给出有效 n、均值和样本标准差，帧间统计对各帧均值等权。标准法和实验性旋转分别报告。
-
-详细变更与历史版本记录见[使用说明](使用说明.txt)。
-
-## 测量说明
-
-分析前请确认像素尺寸、测量方向和图像数值来源。线对卡结果可能以插值、估计、区间或下限形式给出，应结合程序显示的条件解释。CTF 及其换算结果与直接测得的刃边 MTF 需区分。
-
-刃边模式默认使用原始图像。实验性旋转计算需要单独勾选。实拍参考选区附两套算法的结果、输入制备方法及适用范围，见 [实拍参考说明](samples/实拍参考/参考说明.txt)。
-
-## 源码与构建
-
-仓库和 `Resolution-Studio-1.6.0-source.zip` 包含源码、示例和测试。安装 **JDK 17 和 Python 3.8 或更新版本**，将 `JAVA_HOME` 指向 JDK 或把其 bin 目录加入 PATH。从源码目录运行以下命令。
-
-```bash
-python build.py --ui
-```
-
-首次构建从固定提交下载 ImageJ、FlatLaf 源码并校验 SHA-256。离线构建可将已校验的 `imagej.zip` 和 `flatlaf.zip` 放在 `RESSTUDIO_DEPS` 指向的目录。构建会从源码生成两个 JAR，用生成的 JAR 运行算法回归和 Swing 工作流，成功后将完整包、源码包及校验清单写到 `dist/`。无桌面环境可用 `xvfb-run -a python build.py --ui` 或运行 `python build.py` 只执行算法测试。GitHub Actions 在 Windows 和 Linux 验证，版本标签与程序版本相同时，从通过验证的构建直接取包发布。
-
-## 第三方组件与校验
-
-使用 ImageJ 和 FlatLaf；第三方许可文件保留在完整包的 `licenses/` 文件夹中，并在仓库提供副本。
-
-发行页面提供 `SHA256SUMS.txt`，用于核对完整包和源码包的完整性。GitHub 自动生成的 `Source code` 归档是仓库内容快照，使用软件请下载上面指定的完整包。
+Resolution Studio 自有代码采用 MIT 许可，版权署名 Nanamiwww。FlatLaf、ImageJ 与实拍参考图像分别保留各自的声明。引用时请注明实际使用的版本。[MIT 许可证](LICENSE) · [第三方声明](licenses/) · [实拍样本来源](samples/实拍参考/参考说明.txt) · [科研引用](CITATION.cff)

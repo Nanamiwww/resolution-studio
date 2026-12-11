@@ -1,0 +1,38 @@
+name: "软件问题 / Bug report"
+description: "报告启动、测量、项目或导出问题。 Report an application issue."
+body:
+  - type: input
+    id: version
+    attributes:
+      label: "软件版本 / Resolution Studio version"
+      placeholder: "1.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: "运行方式 / Edition"
+      options:
+        - Windows standalone
+        - ImageJ plugin
+        - Fiji plugin
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: "系统和 Java 版本 / OS and Java version"
+      description: "插件用户可附上 ImageJ 或 Fiji 版本。 Include the host version if using the plugin."
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: "复现步骤 / Steps to reproduce"
+      description: "注明所用图像、模式和选区。 Include the image, mode and ROI."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: "预期与实际结果 / Expected and observed result"
+    validations:
+      required: true

@@ -1,0 +1,29 @@
+name: "图像兼容性 / Image compatibility"
+description: "反馈图像读取、位深、通道或标定问题。 Report an image import or format issue."
+body:
+  - type: input
+    id: version
+    attributes:
+      label: "软件版本和运行方式 / Version and edition"
+      placeholder: "1.6.0 · Fiji plugin"
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: "图像格式与位深 / File format and bit depth"
+      placeholder: "16-bit TIFF, unsigned 32-bit RAW, DICOM…"
+    validations:
+      required: true
+  - type: textarea
+    id: layout
+    attributes:
+      label: "图像布局与标定 / Layout and calibration"
+      description: "可填写宽高、帧数、通道、像素尺寸。RAW 请注明字节序和文件头偏移。 For RAW, include byte order and header offset."
+  - type: textarea
+    id: observed
+    attributes:
+      label: "读取结果与预期 / Actual and expected import"
+      description: "可附可公开的最小样本或生成方法。 A shareable minimal file or generation steps can help reproduce the issue."
+    validations:
+      required: true
