@@ -6,9 +6,12 @@ Measure **MTF** from a slanted edge or **CTF** from a line-pair target. Inspect 
 
 [![Latest release](https://img.shields.io/github/v/release/Nanamiwww/resolution-studio)](https://github.com/Nanamiwww/resolution-studio/releases/latest) [![Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![Windows application showing the selected slanted edge, fitted line, MTF curve, pixel pitch and threshold crossings](docs/images/edge.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/edge.png">
+  <img src="docs/images/edge-demo.gif" alt="Drag across the simulated edge, click ESF, LSF and MTF, then add the measurement to the comparison. An orange ring marks each mouse press.">
+</picture>
 
-**Simulated tungsten edge** · 139 µm pixels, 3.20° tilt. This ROI gives **MTF20 = 1.81 lp/mm** and **MTF10 = 2.17 lp/mm**. [Watch the 17-second demo](docs/images/edge-demo.gif) · [Exported chart](samples/results/MTF.png)
+**Simulated tungsten edge** · 139 µm pixels, 3.20° tilt. This ROI gives **MTF20 = 1.81 lp/mm** and **MTF10 = 2.17 lp/mm**. [Full-size 17-second demo](docs/images/edge-demo.gif) · [Still image](docs/images/edge.png) · [Exported chart](samples/results/MTF.png)
 
 ## Reproduce this measurement
 
