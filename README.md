@@ -1,6 +1,6 @@
 # <img src="docs/images/icon.png" width="34" alt=""> Resolution Studio
 
-用刃边图测量 **MTF**，用线对卡测量 **CTF**。在 Windows 或 ImageJ / Fiji 中核对选区、比较曲线，再把测量条件和结果一起保存。
+在 Windows 或 ImageJ / Fiji 中测量刃边 **MTF** 与线对卡 **CTF**，比较曲线并保存选区和结果。
 
 **[下载最新版](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · **[示例工程 ZIP](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)** · [使用手册](docs/manual.md) · [English](README.en.md) · [科研引用](CITATION.cff)
 
@@ -41,16 +41,18 @@
 
 ## 算法验证与局限
 
-以下是 Resolution Studio 1.6.0 与 IQ Analyzer 对同一张照片、同一 24 × 32 像素选区的计算结果。表中单位均为 **cycles/pixel**。平滑处理在裁切之前完成。
+以下是 Resolution Studio 1.6.0 与 IQ Analyzer 对同一张照片、同一 24 × 32 像素选区的计算结果。单位均为 **cycles/pixel**。平滑组在裁切前经过高斯滤波（σ = 1.4 像素）。
 
-| 输入与算法 | MTF50 | MTF20 | MTF10 |
-| --- | ---: | ---: | ---: |
-| 原图 · Resolution Studio | 0.28323 | 0.44487 | 未达到 |
-| 原图 · IQ Analyzer | 0.24425 | 0.36963 | 0.49465 |
-| 平滑后 · Resolution Studio | 0.12493 | 0.19064 | 0.22678 |
-| 平滑后 · IQ Analyzer | 0.12062 | 0.18484 | 0.22202 |
+| 输入与指标 | Studio | IQ Analyzer |
+| --- | ---: | ---: |
+| 原图 · MTF50 | 0.28323 | 0.24425 |
+| 原图 · MTF20 | 0.44487 | 0.36963 |
+| 原图 · MTF10 | 未达到 | 0.49465 |
+| 平滑 · MTF50 | 0.12493 | 0.12062 |
+| 平滑 · MTF20 | 0.19064 | 0.18484 |
+| 平滑 · MTF10 | 0.22678 | 0.22202 |
 
-原图选区小、刃边倾角约 12°。两种算法对 MTF10 是否在奈奎斯特频率以内达到给出了不同结果。平滑后两者读数更接近。两组输入来自同一次拍摄，缺少绝对 MTF 标定，只能用于核对软件处理的一致性。
+原图选区小、刃边倾角约 12°。在奈奎斯特频率范围内，Studio 的 MTF 曲线未降至 10%，IQ Analyzer 则在接近上限处给出了交点。平滑后两者读数更接近。两组输入来自同一次拍摄，缺少绝对 MTF 标定，只能用于核对软件处理的一致性。[样本来源与复算方法](samples/实拍参考/参考说明.txt)
 
 <details>
 <summary>复算实拍选区，查看倾角警告</summary>
@@ -59,7 +61,7 @@
 
 ![平滑后的实拍选区，界面同时显示曲线、读数和倾角偏大的警告](docs/images/standalone.png)
 
-[样本来源、制备与对照方法](samples/实拍参考/参考说明.txt) · [参考计算脚本](test/reference_camera.py)
+[参考计算脚本](test/reference_camera.py)
 
 </details>
 

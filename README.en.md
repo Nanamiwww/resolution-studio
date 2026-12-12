@@ -43,14 +43,16 @@ Select **加入对比** to retain a measurement before moving to a new ROI or im
 
 ## Validation and limitations
 
-Resolution Studio 1.6.0 and IQ Analyzer processed the same 24 × 32 pixel crop from one photograph. The smoothed input was filtered before cropping. All frequencies below are in **cycles/pixel**.
+Resolution Studio 1.6.0 and IQ Analyzer processed the same 24 × 32 pixel crop from one photograph. For the smoothed input, a Gaussian filter (σ = 1.4 pixels) was applied before cropping. All frequencies below are in **cycles/pixel**.
 
-| Input and software | MTF50 | MTF20 | MTF10 |
-| --- | ---: | ---: | ---: |
-| Original · Resolution Studio | 0.28323 | 0.44487 | Not reached |
-| Original · IQ Analyzer | 0.24425 | 0.36963 | 0.49465 |
-| Smoothed · Resolution Studio | 0.12493 | 0.19064 | 0.22678 |
-| Smoothed · IQ Analyzer | 0.12062 | 0.18484 | 0.22202 |
+| Input and metric | Studio | IQ Analyzer |
+| --- | ---: | ---: |
+| Original · MTF50 | 0.28323 | 0.24425 |
+| Original · MTF20 | 0.44487 | 0.36963 |
+| Original · MTF10 | Not reached | 0.49465 |
+| Smoothed · MTF50 | 0.12493 | 0.12062 |
+| Smoothed · MTF20 | 0.19064 | 0.18484 |
+| Smoothed · MTF10 | 0.22678 | 0.22202 |
 
 The small original ROI has an edge tilt of about 12°. The two implementations disagree on whether MTF10 is reached by Nyquist. Their results are closer after smoothing. Both crops come from a single exposure without an absolute MTF calibration. They support a software comparison only.
 
