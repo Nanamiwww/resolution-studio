@@ -77,7 +77,7 @@ In the application bundle, open `camera-edge.tif` and `camera-edge-blur.tif` und
 
 </details>
 
-The [Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) test the packaged JARs. Version 1.8.0 includes 505 regression checks, 111 standalone UI checks and 37 plugin workflow checks. These checks test software behavior. Measurement accuracy also depends on calibration, acquisition and ROI choice.
+The [Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) test the packaged JARs. Version 1.8.0 includes 508 regression checks, 125 standalone UI checks and 40 plugin workflow checks. These checks test software behavior. Measurement accuracy also depends on calibration, acquisition and ROI choice.
 
 ## FAQ
 

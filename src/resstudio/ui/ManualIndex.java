@@ -24,7 +24,7 @@ final class ManualIndex {
         heading = compact(title);
         aliases = "|" + compact(fields[3]) + "|";
         lines = java.util.Arrays.copyOfRange(fields,4,fields.length);
-        body = heading + aliases + compact(String.join(" ",lines).replace("**",""));
+        body = heading + "|" + aliases + "|" + compact(String.join("|",lines).replace("**",""));
     }
 
     private static List<ManualIndex> load() {

@@ -270,6 +270,7 @@ class EdgeMode extends Mode {
     @Override void activate() {
         app.viewer.setTool(ImageViewer.TOOL_RECT);
         app.viewer.setRoi(roi);
+        roi = app.viewer.getRoi();
     }
 
     @Override void deactivate() { roi = app.viewer.getRoi(); liveTimer.stop(); }
@@ -280,6 +281,7 @@ class EdgeMode extends Mode {
             liveTimer.stop();
             roi = box == null ? null : new Rectangle(box);
             app.viewer.setRoi(roi);
+            roi = app.viewer.getRoi();
             compute();
         };
     }
@@ -811,14 +813,33 @@ class EdgeMode extends Mode {
         JTable t = new JTable(model);
         t.setRowHeight(26);
         t.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        javax.swing.table.DefaultTableCellRenderer plain = new javax.swing.table.DefaultTableCellRenderer();
-        plain.putClientProperty("html.disable", true);
-        t.setDefaultRenderer(Object.class, plain);
+        // Only change the view. The data model and exported CSV keep the original order and precision.
+        if (model.getColumnCount() != Repeatability.DETAIL.length) {
+            String[] first = {"样品", "条件", "方向", "单位", "记录数", "MTF20 均值", "MTF10 均值", "MTF20 有效 n", "MTF10 有效 n"};
+            for (int i=0; i<first.length; i++) t.moveColumn(t.getColumnModel().getColumnIndex(first[i]), i);
+            if (model.getColumnCount() == Repeatability.PER_FRAME.length)
+                t.moveColumn(t.getColumnModel().getColumnIndex("帧"), 2);
+        }
+        t.setDefaultRenderer(Object.class, new javax.swing.table.DefaultTableCellRenderer() {
+            { putClientProperty("html.disable", true); }
+            public Component getTableCellRendererComponent(JTable table,Object v,boolean selected,boolean focus,int row,int col) {
+                super.getTableCellRendererComponent(table,v,selected,focus,row,col);
+                String header = table.getColumnName(col);
+                boolean decimal = header.startsWith("倾角") || header.startsWith("MTF") && !header.endsWith("有效 n");
+                if (decimal) setText(v == null || v.toString().isEmpty() ? "—"
+                        : resstudio.core.Numbers.decimal(Double.parseDouble(v.toString()), 3));
+                setHorizontalAlignment(decimal || header.endsWith("有效 n") || header.equals("记录数")
+                        || header.equals("单位") || header.equals("方向") ? CENTER : LEFT);
+                setToolTipText(v == null || v.toString().isEmpty() ? null : "<html>" + MainFrame.esc(v.toString()) + "</html>");
+                return this;
+            }
+        });
         for (int i=0; i<t.getColumnCount(); i++) {
             String header = t.getColumnName(i);
-            int width = t.getFontMetrics(t.getTableHeader().getFont()).stringWidth(header) + 34;
-            t.getColumnModel().getColumn(i).setPreferredWidth(i == 0 || header.equals("记录") || header.contains("来源")
-                    ? 210 : Math.max(104, width));
+            int width = t.getFontMetrics(t.getTableHeader().getFont()).stringWidth(header) + 24;
+            int min = header.equals("记录") || header.contains("来源") ? 210
+                    : header.equals("样品") || header.equals("条件") ? 127 : header.startsWith("MTF") ? 104 : 72;
+            t.getColumnModel().getColumn(i).setPreferredWidth(Math.max(min, width));
         }
         return t;
     }
@@ -1134,7 +1155,7 @@ class EdgeMode extends Mode {
     void markRecordsChanged() { recordsChanged = true; recordsVersion++; }
 
     // used by tests / automation
-    void selectRoi(Rectangle r) { roi = r; app.viewer.setRoi(r); compute(); }
+    void selectRoi(Rectangle r) { app.viewer.setRoi(r); roi = app.viewer.getRoi(); compute(); }
     void selectTab(int i) { (i == 0 ? tabMtf : i == 1 ? tabLsf : tabEsf).setSelected(true); xRangeBox.setVisible(i == 0); refreshChart(); }
     void saveCurrent(String name) { saveMeasurement(); if (name != null && !saved.isEmpty()) { saved.get(saved.size() - 1).name = name; refreshSaved(); refreshChart(); } }
     MTFResult currentResult() { return current; }

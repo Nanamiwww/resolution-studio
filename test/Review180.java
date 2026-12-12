@@ -87,6 +87,18 @@ final class Review180 {
                 && ProjectIO.sha256(project).equals(changed));
         check("分享时不会打包其他窗口写入的版本",rejected(()->new SharePackage(project, open.revision)));
 
+        File target = new File(tmp, "另存目标.rsproj");
+        String absentRevision = ProjectIO.targetRevision(target);
+        String created = ProjectIO.writeChecked(target, open.data, absentRevision);
+        check("另存时记录目标不存在并可新建", absentRevision == null && created.equals(ProjectIO.sha256(target)));
+        check("目标被抢先创建时不可替换", rejected(()->ProjectIO.writeChecked(target, root, absentRevision))
+                && created.equals(ProjectIO.sha256(target)));
+        String consent = ProjectIO.targetRevision(target);
+        String replaced = ProjectIO.writeChecked(target, root, consent);
+        check("另存仅能覆盖确认时的版本", !replaced.equals(consent)
+                && rejected(()->ProjectIO.writeChecked(target, open.data, consent))
+                && replaced.equals(ProjectIO.sha256(target)));
+
         File renamed = new File(tmp, "已移走.rsproj");
         Files.move(project.toPath(),renamed.toPath());
         check("项目被移走时不重新创建同名文件", rejected(()->ProjectIO.writeChecked(project, root, changed))

@@ -383,6 +383,7 @@ class LinePairMode extends Mode {
         app.viewer.setLineWidth(lineWidth);
         app.viewer.setLine(line);
         app.viewer.setRoi(rect);
+        rect = app.viewer.getRoi();
         onViewer = true;
         widthSpin.setEnabled(tool == ImageViewer.TOOL_LINE);
         updateHint();
@@ -410,6 +411,7 @@ class LinePairMode extends Mode {
             rect = savedRect == null ? null : new Rectangle(savedRect);
             app.viewer.setLine(line);
             app.viewer.setRoi(rect);
+            rect = app.viewer.getRoi();
             edits.clear();
             edits.addAll(annotations);
             refLock = lock == null ? null : lock.clone();
@@ -477,7 +479,7 @@ class LinePairMode extends Mode {
     }
 
     /** the view was straightened or restored: carry the selection over so it stays on the same spot of the card */
-    void viewChanged(ViewTransform from, ViewTransform to) {
+    String viewChanged(ViewTransform from, ViewTransform to) {
         selections.clear();
         // only while the viewer shows this mode's selection (not the edge ROI or a calibration line before activate())
         if (onViewer) { if (tool == ImageViewer.TOOL_LINE) line = app.viewer.getLine(); else rect = app.viewer.getRoi(); }
@@ -492,9 +494,14 @@ class LinePairMode extends Mode {
                 rect = new Rectangle((int) Math.round(v.x - rect.width / 2.0), (int) Math.round(v.y - rect.height / 2.0), rect.width, rect.height);
             }
         }
+        Rectangle mapped = rect;
         if (app.activeMode() == this) activate();
-        String note = recomputeKeepingEdits();     // the same line seen straightened or not: the edits still apply
-        if (note != null) app.setStatus(note);
+        String note = recomputeKeepingEdits();
+        if (tool == ImageViewer.TOOL_RECT && mapped != null && !mapped.equals(rect)) {
+            String clipped = rect == null ? "选区在视图外，请重新框选" : "选区已裁至视图范围";
+            note = note == null ? clipped : clipped + " · " + note;
+        }
+        return note;
     }
 
     void importLine(Line2D l, int width) {
@@ -1725,7 +1732,9 @@ class LinePairMode extends Mode {
         refLock = withImage && finite(rl, 3) && rl[2] > 0 ? rl : null;
         pendingEdits = withImage ? resstudio.io.Json.list(m, "edits") : null;
         result = null; error = null; estimatedPixelMm = Double.NaN;
-        if (onViewer) activate();
+        // MainFrame installs the restored, possibly rotated canvas before activating this mode.
+        // Until then, neither read nor clamp the selection against the previous canvas.
+        onViewer = false;
         refreshAll();
     }
 

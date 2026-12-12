@@ -106,13 +106,20 @@ public final class ProjectIO {
     }
 
     public static void write(File f, Map<String, Object> root) throws IOException {
-        writeChecked(f, root, null);
+        writeChecked(f, root, targetRevision(f));
+    }
+
+    /** Pin an explicit Save As destination before asking for overwrite consent. */
+    public static String targetRevision(File f) throws IOException {
+        try { return sha256(f); }
+        catch (java.nio.file.NoSuchFileException absent) { return null; }
     }
 
     /**
      * A JVM monitor cannot coordinate separately launched copies of the application. Claim a short-lived
      * sibling with CREATE_NEW: only one writer can compare a revision and replace this project's bytes.
      * Locking the project itself would prevent atomic replacement on Windows.
+     * A null expected revision means the file must be new. It never authorizes replacement.
      */
     public static String writeChecked(File f, Map<String, Object> root, String expected) throws IOException {
         byte[] bytes = Json.write(root).getBytes(StandardCharsets.UTF_8);
@@ -126,11 +133,17 @@ public final class ProjectIO {
             throw new Conflict("项目正在保存，或上次写入意外中断。请另存副本。");
         }
         try {
-            ExportFiles.write(f, out -> out.write(bytes), () -> {
-                if (expected == null) return;  // an explicit Save As target
-                if (!f.isFile()) throw new Conflict("原项目已移走或删除。");
-                if (!expected.equals(sha256(f))) throw new Conflict("项目已在其他窗口或程序中修改。");
-            });
+            if (expected == null) {
+                try { ExportFiles.writeNew(f, out -> out.write(bytes)); }
+                catch (java.nio.file.FileAlreadyExistsException exists) {
+                    throw new Conflict("目标文件已由其他窗口或程序创建。");
+                }
+            } else {
+                ExportFiles.write(f, out -> out.write(bytes), () -> {
+                    if (!f.isFile()) throw new Conflict("项目已移走或删除。");
+                    if (!expected.equals(sha256(f))) throw new Conflict("项目已在其他窗口或程序中修改。");
+                });
+            }
         } finally {
             // Only the process that created this marker may remove it.
             Files.deleteIfExists(guard);

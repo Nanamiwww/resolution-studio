@@ -14,7 +14,8 @@ PDF = ROOT / "docs/downloads/Resolution-Studio-manual.pdf"
 PDF_RECORD = PDF.with_suffix(".sha256")
 SECTION = re.compile(r'^<a id="([a-z][a-z-]*)"></a>\s*\n## (\d{2}) (.+)$', re.M)
 FIGURE = re.compile(r'^!\[([^\]]+)\]\(images/manual/([a-z][a-z-]*)\.png\)$')
-TOKEN = re.compile(r"(\x60[^\x60]+\x60|\*\*[^*]+\*\*)")
+LINK = re.compile(r"\[([^\]\n]+)\]\(#([a-z-]+)\)")
+TOKEN = re.compile(r"(\x60[^\x60]+\x60|\*\*[^*]+\*\*|\[[^\]\n]+\]\(#[a-z-]+\))")
 ACTION = re.compile(
     r'(?:new (?:JButton|JMenuItem|JCheckBox|JMenu|JRadioButton|JToggleButton|Widgets\.FlatButton)'
     r'|Widgets\.(?:button|primary)|seg\.add|tabs\.addTab|menu\.add\(action)\(\s*"([^"]+)"'
@@ -26,14 +27,14 @@ TERMS = {
     "start": "示例|启动页|打开示例|示例项目",
     "workspace": "工具栏|工作区|主题|深色|浅色|外观|状态栏|标题栏|切换模式|帮助与外观",
     "raw": "打开图像|RAW|字节序|文件头偏移|Ctrl+O|TIFF|FITS|导入RAW",
-    "frames": "全部帧平均|单帧|多帧|通道|调色板|颜色|DICOM|灰度|RGB|反转|查找表|检查灰度",
+    "frames": "全部帧平均|单帧|多帧|通道|调色板|颜色|DICOM|灰度|RGB|反转|查找表|检查灰度|sRGB|gamma|伽马",
     "tools": "选区|ROI|放大|撤销|重做|平移|缩放|放大选区|撤销与重做|浏览图像|F|Ctrl+Z|Ctrl+Y|Ctrl+Shift+Z",
-    "pitch": "像素尺寸|像素间距|单位|非方形像素|DPI|核对单位|lp/mm|cycles/pixel",
+    "pitch": "像素尺寸|像素间距|单位|非方形像素|DPI|核对单位|lp/mm|cycles/pixel|pixel pitch|um|µm",
     "ruler": "标定|校准|标尺|尺子|自动对齐|实际长度|半灰度|标定与数据|按长度标定",
     "edge": "刃边|MTF|框选刃边|读取交点|MTF20|MTF10|ESF|LSF|过采样|Hamming窗|导数校正|Ctrl+1",
-    "quality": "质量详情|检查质量|奈奎斯特|旋转计算|采样不足|半高宽|对比噪声比",
-    "compare": "对比记录|加入对比|曲线对比|隐藏曲线|Ctrl+S",
-    "edge-export": "导出|打包全部对比记录|全部对比曲线|复制结果摘要|CSV|PNG|当前图表|数据与图表",
+    "quality": "质量详情|检查质量|奈奎斯特|旋转计算|采样不足|半高宽|对比噪声比|Nyquist|FWHM|CNR",
+    "compare": "对比记录|加入对比|曲线对比|隐藏曲线|Ctrl+S|预采样|presampled MTF",
+    "edge-export": "导出|打包全部对比记录|全部对比曲线|复制结果摘要|CSV|PNG|当前图表|数据与图表|MTF50",
     "repeat": "汇总重复测量|重复测量|帧内统计|帧间汇总|逐ROI汇总|样本标准差",
     "bars": "线对卡|线对卡CTF|线宽|直线|矩形|灰度剖面|绘制剖面|自动摆正|识别灵敏度|Ctrl+2",
     "groups": "标称值|标称频率|参照组|核对参照|手动分组|重新识别|反推|数据表",
@@ -50,8 +51,8 @@ TERMS = {
     "share": "分享|分享项目副本|分享副本|分享包|显示完整路径|原始文件|来源清单",
     "imagej": "ImageJ|Fiji|插件|导入当前图像|发送到ImageJ",
     "keys": "F1|快捷键|帮助|使用指南|快捷操作|文件与测量|图文手册|Ctrl+F",
-    "checks": "测量条件|实拍参考|采集|混叠",
-    "validation": "模拟验证|验证范围|算法|理论值",
+    "checks": "测量条件|实拍参考|采集|混叠|术语|PSF|点扩展函数",
+    "validation": "模拟验证|验证范围|算法|理论值|ISO 12233|IEC|IEC 62220-1-1|中心差分",
     "files": "文件清单|安装|启动失败|Java|运行环境|排错|日志",
 }
 
@@ -64,11 +65,13 @@ def manual_index():
     for i, m in enumerate(matches):
         end = matches[i+1].start() if i+1 < len(matches) else len(source)
         lines = []
-        for raw in source[m.end():end].splitlines():
-            line = raw.replace("\t", " ").replace("\x60", "").strip()
-            if not line or FIGURE.fullmatch(line):
-                continue
-            lines.append(line)
+        for block in re.split(r"\n\s*\n", source[m.end():end].strip()):
+            if block.startswith("|"):
+                for key, value in table_rows(block)[1:]:
+                    lines.append("**" + key + "**　" + value)
+            elif not FIGURE.fullmatch(block):
+                lines.extend(block.splitlines())
+        lines = [LINK.sub(r"\1", s).replace("\t", " ").replace("\x60", "").strip() for s in lines]
         rows.append("\t".join((m[1], m[2], m[3], TERMS.get(m[1], ""), *lines)))
     return ("\n".join(rows) + "\n").encode("utf-8")
 
@@ -96,6 +99,9 @@ def inline(text):
     """Render only the markup the manual uses. Treat all other content as text."""
     def span(s):
         if TOKEN.fullmatch(s):
+            link = LINK.fullmatch(s)
+            if link:
+                return f'<a href="#{link[2]}">{html.escape(link[1])}</a>'
             if s.startswith("**"):
                 return "<strong>" + html.escape(s[2:-2]) + "</strong>"
             return "<code>" + html.escape(s[1:-1]) + "</code>"
@@ -116,6 +122,15 @@ def figure(alt, name):
             f'src="data:image/png;base64,{encoded}"><span aria-hidden="true">放大</span></button></figure>')
 
 
+def table_rows(block):
+    """Two-column reference tables, shared by HTML and the plain-text F1 index."""
+    rows = [[s.strip() for s in row[1:-1].split("|")] for row in block.splitlines()]
+    if (len(rows) < 3 or any(not r.startswith("|") or not r.endswith("|") for r in block.splitlines())
+            or any(len(r) != 2 or not all(r) for r in rows) or rows[1] != ["---", "---"]):
+        raise ValueError("Invalid manual table: " + block[:70])
+    return [rows[0], *rows[2:]]
+
+
 def render_text(raw, images):
     blocks = []
     for para in re.split(r"\n\s*\n", raw.strip()):
@@ -126,6 +141,11 @@ def render_text(raw, images):
                 raise ValueError("Duplicate illustration: " + name)
             images.add(name)
             blocks.append(figure(alt, name))
+        elif para.startswith("|"):
+            header, *rows = table_rows(para)
+            head = "".join(f'<th scope="col">{inline(label)}</th>' for label in header)
+            body = "".join(f'<tr><th scope="row">{inline(k)}</th><td>{inline(v)}</td></tr>' for k, v in rows)
+            blocks.append(f'<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>')
         elif para.startswith("### "):
             blocks.append("<h3>" + inline(para[4:]) + "</h3>")
         elif para.startswith("> "):
@@ -140,7 +160,7 @@ def render_text(raw, images):
                     raise ValueError("Unexpected list item: " + line)
                 items.append("<li>" + inline(line[len(key):]) + "</li>")
             blocks.append(f"<{tag}>" + "".join(items) + f"</{tag}>")
-        elif para.startswith(("#", "!", "<")) or "](" in para:
+        elif para.startswith(("#", "!", "<")) or "](" in LINK.sub("", para):
             raise ValueError("Unsupported block: " + para[:100])
         else:
             blocks.append("<p>" + inline(para) + "</p>")
@@ -162,6 +182,9 @@ def build_manual(version):
         for name, anchor in re.findall(r"\[([^\]]+)\]\(#([a-z-]+)\)", links):
             index.append((group, name, anchor))
     ids = [m[1] for m in matches]
+    for caption, anchor in LINK.findall(source[matches[0].start():]):
+        if anchor not in ids:
+            raise ValueError("Unknown cross-reference: " + caption + " → " + anchor)
     if len(set(ids)) != len(matches) or ids != [x[2] for x in index]:
         raise ValueError("Manual index and section order differ")
     help_source = (ROOT / "src/resstudio/ui/Guide.java").read_text(encoding="utf-8")

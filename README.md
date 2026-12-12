@@ -77,7 +77,7 @@
 
 </details>
 
-[Windows 与 Ubuntu 构建](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml)对打包后的 JAR 运行回归测试。1.8.0 包含 505 项回归检查、111 项独立版界面检查和 37 项插件工作流检查。这些测试用于检查软件行为，实际测量精度还取决于标定、采集条件与选区。
+[Windows 与 Ubuntu 构建](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml)对打包后的 JAR 运行回归测试。1.8.0 包含 508 项回归检查、125 项独立版界面检查和 40 项插件工作流检查。这些测试用于检查软件行为，实际测量精度还取决于标定、采集条件与选区。
 
 ## 常见问题
 

@@ -30,6 +30,7 @@ public class ImageViewer extends JComponent {
 
     private BufferedImage image;
     private int iw, ih;
+    private boolean fitOnResize = true;
     private double scale = 1, ox = 0, oy = 0; // screen = (img - o) * scale
     private int tool = TOOL_RECT;
     private Rectangle roi;
@@ -77,8 +78,9 @@ public class ImageViewer extends JComponent {
             }
         });
         addComponentListener(new ComponentAdapter() {
-            boolean first = true;
-            public void componentResized(ComponentEvent e) { if (first && image != null && getWidth() > 0) { first = false; fit(); } }
+            public void componentResized(ComponentEvent e) {
+                if (fitOnResize && mode == NONE && image != null) fit();
+            }
         });
     }
 
@@ -107,7 +109,18 @@ public class ImageViewer extends JComponent {
     public int getTool() { return tool; }
 
     public Rectangle getRoi() { return roi == null ? null : new Rectangle(roi); }
-    public void setRoi(Rectangle r) { roi = r == null ? null : clamp(r); selectionUpdated(); repaint(); }
+    /** Imported rectangles keep only the selected pixels. Dragging still translates the whole box. */
+    static Rectangle clipRoi(Rectangle r, int width, int height) {
+        if (r == null) return null;
+        Rectangle visible = r.intersection(new Rectangle(0, 0, width, height));
+        return visible.isEmpty() ? null : visible;
+    }
+
+    public void setRoi(Rectangle r) {
+        roi = image == null ? null : clipRoi(r, iw, ih);
+        selectionUpdated();
+        repaint();
+    }
 
     public Line2D.Double getLine() { return line == null ? null : new Line2D.Double(line.x1, line.y1, line.x2, line.y2); }
     public void setLine(Line2D l) { line = l == null ? null : new Line2D.Double(l.getX1(), l.getY1(), l.getX2(), l.getY2()); selectionUpdated(); repaint(); }
@@ -118,10 +131,12 @@ public class ImageViewer extends JComponent {
     public double getScale() { return scale; }
 
     public void fit() {
-        if (image == null || getWidth() <= 0) return;
+        fitOnResize = true;
+        if (image == null || getWidth() <= 0 || getHeight() <= 0) return;
         double s = Math.min((getWidth() - 40.0) / iw, (getHeight() - 40.0) / ih);
         s = Math.max(0.01, s);
         setScaleAround(s, iw / 2.0, ih / 2.0, getWidth() / 2.0, getHeight() / 2.0);
+        fitOnResize = true;
     }
 
     public void actualSize() {
@@ -153,6 +168,7 @@ public class ImageViewer extends JComponent {
     // ------------------------------------------------------------------ geometry helpers
 
     private void setScaleAround(double s, double imgX, double imgY, double sxp, double syp) {
+        fitOnResize = false;
         scale = Math.max(0.01, Math.min(64, s));
         ox = imgX - sxp / scale;
         oy = imgY - syp / scale;
@@ -274,6 +290,7 @@ public class ImageViewer extends JComponent {
     private void drag(MouseEvent e) {
         if (image == null || mode == NONE) return;
         if (mode == PAN) {
+            fitOnResize = false;
             ox = pressOx - (e.getX() - pressScreen.x) / scale;
             oy = pressOy - (e.getY() - pressScreen.y) / scale;
             repaint();

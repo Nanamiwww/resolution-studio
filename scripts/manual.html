@@ -48,6 +48,16 @@ main{padding:calc(var(--bar) + 26px) 26px 60px calc(var(--side) + 26px)}
 .quick a{font-weight:600;background:white;color:#193964;padding:7px 16px;border-radius:7px;font-size:14px}
 .quick a:hover{background:#e1ebff;text-decoration:none}
 .print-index,.print-hint{display:none}
+.skip{position:fixed;z-index:9;top:8px;left:10px;padding:8px 16px;background:white;border:2px solid var(--blue);border-radius:6px;transform:translateY(-150%)}
+.skip:focus{transform:none}
+mark{color:#432600;background:#ffe39b;border-radius:2px}
+article table{border-collapse:collapse;width:100%;table-layout:fixed;line-height:1.6;margin:12px 0 4px;font-size:.94em}
+article th,article td{text-align:left;vertical-align:top;border-bottom:1px solid #dae3ef;padding:9px 12px;overflow-wrap:anywhere}
+article thead th{background:#eaf1fc;color:#17396b}
+article tbody th{color:#17396b;font-weight:600}
+article tr>:first-child{width:24%}
+article tbody tr:nth-child(even){background:#f7f9fc}
+@media(max-width:560px){article tr>:first-child{width:31%}article td,article th{padding:8px 6px}}
 .topic{display:flex;gap:12px;align-items:center;color:var(--blue);font-weight:600;font-size:14px}
 .topic b{font:700 15px/28px "Segoe UI",sans-serif;text-align:center;border-radius:6px;display:inline-block;min-width:34px;background:#184baf;color:white;font-variant-numeric:tabular-nums}
 h2{font-size:clamp(24px,2.4vw,32px);line-height:1.35;margin:10px 0 12px;letter-spacing:-.25px}
@@ -119,9 +129,14 @@ html:has(dialog[open]){overflow:hidden}
 @media print{
  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  html,body{background:white;margin:0;padding:0;font-size:16px;line-height:1.64;color:#1b2b42;overflow:visible!important;scroll-padding:0}
- #side,.top,.quick,#shade,dialog,dialog[open],.shot span{display:none!important}
+ #side,.top,.quick,#shade,dialog,dialog[open],.shot span,.skip{display:none!important}
+ mark{background:transparent;color:inherit}
+ article table{font-size:15.5px;margin:10px 0;line-height:1.55}
+ article th,article td{padding:7px 9px}
+ article tr{break-inside:avoid}
+ article tr>:first-child{width:22%}
  main{padding:0;margin:0}
- .paper{margin:0;max-width:none;min-height:296mm;width:210mm;padding:12.5mm 14mm 9mm;border:0;border-radius:0;display:flex;flex-direction:column;break-inside:avoid;box-shadow:none}
+ .paper{margin:0;max-width:none;min-height:291mm;width:210mm;padding:11mm 14mm 7.5mm;border:0;border-radius:0;display:flex;flex-direction:column;break-inside:avoid;box-shadow:none}
  article.paper{break-before:page}
  .cover{background:#fff;color:var(--ink)}
  .cover .intro{padding:9mm 10mm;background:#142e56;color:white;border-radius:9px}
@@ -145,12 +160,17 @@ html:has(dialog[open]){overflow:hidden}
  #workspace,#frames,#pitch{--picture:55mm}
  #raw,#quality,#project{--picture:90mm}
  #tools,#bars,#repeat,#records,#batch{font-size:15px}
- #workspace,#frames,#groups,#checks,#validation,#files{font-size:16.5px;line-height:1.75}
+ #workspace,#frames,#groups,#files{font-size:16.5px;line-height:1.75}
+ #checks,#validation{font-size:15.5px;line-height:1.62}
+ #ctf{font-size:15px;line-height:1.58}
+ #checks li+li{margin-top:5px}
  #quality{--picture:95mm}
- #checks h3,#files h3,#validation h3{margin-top:21px}
+ #files h3{margin-top:21px}
+ #checks h3,#validation h3{margin-top:12px}
  #templates{--picture:58mm}
  #naming,#history,#keys{--picture:110mm}
- #ctf,#edge{--picture:112mm}
+ #edge{--picture:112mm}
+ #ctf{--picture:104mm}
  #bars{--picture:107mm}
  #edge-export,#bars-export{--picture:84mm}
  #share,#report{--picture:80mm}
@@ -169,6 +189,7 @@ html:has(dialog[open]){overflow:hidden}
 </style>
 </head>
 <body>
+<a class="skip" href="#contents">跳到手册正文</a>
 <header class="top">
   <button type="button" id="menu" aria-expanded="false" aria-controls="side">目录</button>
   <a class="brand" href="#contents">
@@ -192,11 +213,11 @@ html:has(dialog[open]){overflow:hidden}
   <nav id="links" aria-label="按主题浏览">@@TOC@@</nav>
 </aside>
 <main>
-  <section class="paper cover" id="contents">
+  <section class="paper cover" id="contents" tabindex="-1">
     <div class="intro">
       <div class="eyebrow">空间分辨率分析　 /　 @@VERSION@@</div>
       <h1><span>Resolution Studio </span>使用手册</h1>
-      <p>橙框标出控件或读数，编号对应图下的步骤。首次使用可打开「刃边 MTF」示例，按 Ctrl+S 加入对比，再按 Ctrl+Shift+S 保存项目。</p>
+      <p>橙框标出控件或读数，编号对应图下的步骤。首次使用可打开「刃边 MTF」示例，按 <code>Ctrl+S</code> 加入对比，再按 <code>Ctrl+Shift+S</code> 保存项目。</p>
       <div class="quick"><a href="#start">启动与示例</a><a href="#edge">刃边测量</a><a href="#bars">线对测量</a><a href="#batch">批量分析</a><a href="#keys">快捷键</a></div>
     </div>
     <nav class="print-index" aria-label="打印目录">@@TOC@@</nav>
@@ -218,7 +239,7 @@ const compact = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const headings = pages.map(p => compact(p.querySelector('h2').textContent));
 const topics = pages.map(p => compact(p.dataset.terms).split('|'));
 const source = pages.map((p,i) => compact([...p.children].filter(c=>!c.matches('header,footer'))
-    .map(c=>c.textContent).join(' ') + (p.querySelector('img')?.alt || '')) + headings[i] + '|' + topics[i].join('|'));
+    .map(c=>c.textContent).join('|') + '|' + (p.querySelector('img')?.alt || '')) + '|' + headings[i] + '|' + topics[i].join('|'));
 const directory = [...nav.children], home = links.map(a=>a.parentNode);
 const matches = document.createElement('div');
 matches.className = 'group matches';
@@ -242,7 +263,44 @@ function toggleNav(show) {
 menu.onclick = () => toggleNav(!document.body.classList.contains('open'));
 byId('shade').onclick = () => toggleNav(false);
 byId('print').onclick = () => window.print();
+let highlighted;
+function clearHits() {
+    if (!highlighted) return;
+    highlighted.querySelectorAll('mark').forEach(m=>m.replaceWith(...m.childNodes));
+    highlighted.normalize();
+    highlighted=null;
+}
+function showHits(page) {
+    clearHits();
+    const words=query.value.trim().normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+    if(!page || !words.length) return;
+    // Match text only. Punctuation in search terms is literal, never HTML or a regular expression.
+    highlighted=page;
+    const walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT);
+    const nodes=[];
+    while(walker.nextNode()) if(!walker.currentNode.parentElement.closest('footer,figure')) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+        const line=node.data.normalize('NFKC').toLowerCase();
+        if(line.length!==node.length) continue;
+        let offset=0;
+        const parts=document.createDocumentFragment();
+        while(offset<line.length) {
+            let at=line.length, size=0;
+            for (const word of words) {
+                const index=line.indexOf(word,offset);
+                if(index>=0 && (index<at || (index===at && word.length>size))) {at=index;size=word.length;}
+            }
+            if(!size) break;
+            const mark=document.createElement('mark');
+            mark.textContent=node.data.slice(at,at+size);
+            parts.append(node.data.slice(offset,at),mark);
+            offset=at+size;
+        }
+        if(offset) {parts.append(node.data.slice(offset));node.replaceWith(parts);}
+    }
+}
 function filter() {
+    clearHits();
     const raw=query.value.trim();
     if(raw) {
         const terms=raw.split(/\s+/).map(compact);
@@ -278,6 +336,8 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>{
     a.addEventListener('click',()=>{
         toggleNav(false);
         const dest=byId(a.hash.slice(1));
+        if (nav.contains(a)) showHits(dest);
+        else clearHits();
         if(dest && location.hash===a.hash) dest.scrollIntoView();
     });
 });
@@ -307,7 +367,10 @@ function size(actual) {
     scale.textContent=actual?'适应窗口':'原始大小';
     if(!actual){view.scrollLeft=0;view.scrollTop=0;}
 }
+let trigger;
+light.addEventListener('close',()=>{if(trigger)trigger.focus({preventScroll:true});trigger=null;});
 document.querySelectorAll('.shot').forEach(button=>button.onclick=()=>{
+    trigger=button;
     const image=button.querySelector('img');
     byId('caption').textContent=image.alt;
     large.alt=image.alt;

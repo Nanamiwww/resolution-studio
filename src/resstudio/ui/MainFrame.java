@@ -204,13 +204,12 @@ public class MainFrame extends JFrame {
 
         addWindowListener(new WindowAdapter() {
             public void windowOpened(WindowEvent e) {
-                mainSplit.setDividerLocation(Math.max(500, mainSplit.getWidth() - 410));
-                leftSplit.setDividerLocation((int) (leftSplit.getHeight() * 0.54));
+                if (!start.isVisible()) initialDividers();
             }
             public void windowClosing(WindowEvent e) { requestClose(); }
         });
         // "（未保存）" in the title: the analysis is compared with its project file (a few kB, cheap) now and then
-        titleTimer = new javax.swing.Timer(700, e -> { if (img != null || projectFile != null) updateTitle(); });
+        titleTimer = new javax.swing.Timer(700, e -> updateTitle());
         titleTimer.start();
         installDragAndDrop(root);
         installShortcuts(root);
@@ -513,17 +512,24 @@ public class MainFrame extends JFrame {
         }
     }
 
-    File chooseSave(String title, String defName, String ext) {
+    private File selectDestination(String title, String defName, String ext) {
         JFileChooser fc = new JFileChooser(prefs.get("lastSaveDir", prefs.get("lastDir", System.getProperty("user.home"))));
         fc.setDialogTitle(title);
         fc.setSelectedFile(ExportFiles.available(fc.getCurrentDirectory(), defName, ext));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return null;
         File f = fc.getSelectedFile();
         if (!f.getName().toLowerCase(Locale.ROOT).endsWith(ext)) f = new File(f.getParentFile(), f.getName() + ext);
-        if (f.exists()) {
-            int a = JOptionPane.showConfirmDialog(this, f.getName() + " 已存在，要覆盖吗？", "文件已存在", JOptionPane.YES_NO_OPTION);
-            if (a != JOptionPane.YES_OPTION) return null;
-        }
+        return f;
+    }
+
+    private boolean confirmOverwrite(File f) {
+        return JOptionPane.showConfirmDialog(this, f.getName() + " 已存在，要覆盖吗？", "文件已存在",
+                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+    }
+
+    File chooseSave(String title, String defName, String ext) {
+        File f = selectDestination(title, defName, ext);
+        if (f == null || (f.exists() && !confirmOverwrite(f))) return null;
         prefs.put("lastSaveDir", f.getParent());
         return f;
     }
@@ -813,7 +819,8 @@ public class MainFrame extends JFrame {
         chartHost.add(lp.chartCard(), "lp");
 
         chartHost.setPreferredSize(new Dimension(600, 320));
-        chartHost.setMinimumSize(new Dimension(300, 200));
+        // Leave the two-row chart toolbar and the plot visible at the minimum window size.
+        chartHost.setMinimumSize(new Dimension(300, 224));
         leftSplit = new ClearSplit(JSplitPane.VERTICAL_SPLIT, pad(imageCard, 12, 12, 6, 6), pad(chartHost, 6, 12, 12, 6));
         leftSplit.setResizeWeight(0.58);
         leftSplit.setContinuousLayout(true);
@@ -828,6 +835,26 @@ public class MainFrame extends JFrame {
         mainSplit.setResizeWeight(1.0);
         mainSplit.setContinuousLayout(true);
         return mainSplit;
+    }
+
+    private void showAnalysis() {
+        if (!start.isVisible()) return;
+        pages.show(workspace, "analysis");
+        // A hidden split pane keeps its old divider positions when the start page is resized.
+        if (isShowing()) {
+            validate();
+            initialDividers();
+            mainSplit.validate();
+        }
+    }
+
+    private void initialDividers() {
+        int w = mainSplit.getWidth();
+        int room = w - mainSplit.getDividerSize() - sideScroll.getMinimumSize().width;
+        mainSplit.setDividerLocation(Math.max(0, Math.min(room, Math.max(500, w - 410))));
+        int lower = leftSplit.getBottomComponent().getMinimumSize().height + leftSplit.getDividerSize();
+        leftSplit.setDividerLocation(Math.max(0, Math.min((int) (leftSplit.getHeight() * 0.54),
+                leftSplit.getHeight() - lower)));
     }
 
     /** the region used by "contrast from selection": the rectangle, or the line's bounding box */
@@ -974,7 +1001,7 @@ public class MainFrame extends JFrame {
         String previous = img == null ? null : img.name;
         if (img != null && img != li) img.cancelBackgroundHash();
         img = li;
-        pages.show(workspace, "analysis");
+        showAnalysis();
         li.setFrame(initialFrame);
         if (initialFrame != 1) li.autoContrast(null);
         li.hashInBackground();              // ready by the time the analysis is saved as a project
@@ -1044,15 +1071,30 @@ public class MainFrame extends JFrame {
         if (active == lp && !lpViewChecked) autoStraighten();
         String turned = straightenNote;
         updateStraightenButton();
+        String roiNote = "";
         if (line != null) lp.importLine(toView(line), lineWidth);
-        else if (rect != null) active.importRect(active == lp ? toView(rect) : rect);
-        else active.activate();
+        else if (rect != null) {
+            Rectangle inside = ImageViewer.clipRoi(rect, img.width(), img.height());
+            if (inside == null) {
+                active.activate();
+                roiNote = "选区在图像外，请重新框选";
+            } else {
+                Rectangle mapped = active == lp ? toView(inside) : inside;
+                active.importRect(mapped);
+                if (!rect.equals(inside) || !mapped.equals(viewer.getRoi()))
+                    roiNote = "选区已裁至图像范围";
+            }
+        } else active.activate();
         String colour = li.colorNote == null ? "" : "（" + li.colorNote + "）";
         String warn = !li.wasColor ? "" : li.grayInColor ? "。8 位图像可能经过窗宽窗位或伽马处理，请核对灰度线性。"
                 : "。伽马校正、伪彩映射可能改变灰度响应，请核对原始数据。";
         String action = pixelUnconfirmed() ? (pixelSource == PX_DPI ? "分辨率标签 " + dpiText() : "沿用像素尺寸")
                 + " · " + pixelValueText() + " 未确认" : pixelMm() > 0 ? pixelValueText() : "未标定 · cycles/pixel";
         if (invalidCalibration) action = "文件标定超出范围 · cycles/pixel";
+        if (!roiNote.isEmpty()) {
+            action = roiNote + " · " + action;
+            warn += "。" + roiNote;
+        }
         setStatus(action + (li.wasColor ? " · 请核对灰度线性" : "") + "    |    " + li.name,
                 "已打开 " + li.name + colour + extra + pixelNote + (turned != null ? "。" + turned : "")
                         + warn + (li.valueNote != null ? "。" + li.valueNote : ""));
@@ -1130,7 +1172,8 @@ public class MainFrame extends JFrame {
         saveAs.addActionListener(e -> saveProject(true));
         boolean any = img != null || recordCount() > 0;
         save.setEnabled(any);
-        saveAs.setEnabled(any && projectFile != null);
+        if (writing != null) save.setText("再次保存项目");
+        saveAs.setEnabled(any && projectFile != null && writing == null);
         JMenuItem open = new JMenuItem("打开项目…");
         open.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, menuMask() | InputEvent.SHIFT_DOWN_MASK));
         open.addActionListener(e -> chooseProject());
@@ -1182,7 +1225,7 @@ public class MainFrame extends JFrame {
     }
 
     private void updateTitle() {
-        boolean changed = !restoring && !saving && (projectChanged() || draftChanged() || (projectFile == null && recordsUnsaved()));
+        boolean changed = !restoring && writing == null && (projectChanged() || draftChanged() || (projectFile == null && recordsUnsaved()));
         String t = APP + (naming.project.isEmpty() ? "" : " · " + naming.project)
                 + (projectFile != null ? " · " + projectFile.getName() : "") + (copyReason != null ? "（只读）" : "") + (changed ? "（未保存）" : "");
         if (!t.equals(getTitle())) setTitle(t);
@@ -1203,37 +1246,94 @@ public class MainFrame extends JFrame {
     }
     private void shareProject(){
         if(!commitPendingEdits("分享项目"))return;
-        if(projectFile!=null && copyReason==null && !projectChanged() && !saving) {LabExports.share(this,projectFile);return;}
+        if(projectFile!=null && copyReason==null && !projectChanged() && writing == null) {LabExports.share(this,projectFile);return;}
         if(JOptionPane.showConfirmDialog(this,"先保存当前项目，再生成分享副本？","分享项目",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
         saveProject(false,err->{
             if(err==null && projectFile!=null && !projectChanged())LabExports.share(this,projectFile);
             else setStatus("项目尚未完整保存，未生成分享包");
         });
     }
-    private void saveProject(boolean asAnother,java.util.function.Consumer<String> onSaved) {
-        if (img == null && recordCount() == 0) { setStatus("请先打开图像"); return; }
-        if (!commitPendingEdits("保存项目")) return;      // what the fields show is what gets saved
-        endCalibration(false);
-        File f = projectFile;
-        if (f == null || asAnother || copyReason != null) {
-            String dir = copyReason != null ? prefs.get("lastSaveDir", System.getProperty("user.home")) : img != null && img.file != null && img.file.getParent() != null ? img.file.getParent() : prefs.get("lastProjectDir", prefs.get("lastSaveDir", System.getProperty("user.home")));
-            String keep = prefs.get("lastSaveDir", null);
-            prefs.put("lastSaveDir", dir);       // projects default to the image's folder: the relative path stays short
-            f = chooseSave("保存项目", (projectFile != null && naming.project.isEmpty()
-                    ? Naming.safeStem(Naming.stem(projectFile.getName())) : baseName()) + ProjectIO.EXT, ProjectIO.EXT);
-            if (f == null) {
-                if (keep != null) prefs.put("lastSaveDir", keep); else prefs.remove("lastSaveDir");
-                if (onSaved != null) onSaved.accept("cancel");
-                return;
+    private void saveProject(boolean asAnother, java.util.function.Consumer<String> onSaved) {
+        if (writing != null) {
+            // A shortcut during Save As follows the new file only if that write succeeds.
+            if (!asAnother) queueSave(writing, onSaved);
+            else {
+                setStatus("请等待当前项目保存完成再另存");
+                if (onSaved != null) onSaved.accept("busy");
             }
+            return;
         }
-        writeProject(f, onSaved);
+        if (img == null && recordCount() == 0) { setStatus("请先打开图像"); return; }
+        if (!commitPendingEdits("保存项目")) return;
+        endCalibration(false);
+        saveToProject(asAnother, onSaved);
     }
 
-    /** a project is being written: a second save waits for it (the latest request), closing the window too */
-    private boolean saving;
-    private File queuedSave;
+    private void saveToProject(boolean asAnother, java.util.function.Consumer<String> onSaved) {
+        if (projectFile != null && !asAnother && copyReason == null) {
+            writeProject(projectFile, onSaved);
+            return;
+        }
+        String keep = prefs.get("lastSaveDir", null);
+        String dir = copyReason != null ? prefs.get("lastSaveDir", System.getProperty("user.home"))
+                : img != null && img.file != null && img.file.getParent() != null ? img.file.getParent()
+                : prefs.get("lastProjectDir", prefs.get("lastSaveDir", System.getProperty("user.home")));
+        prefs.put("lastSaveDir", dir);
+        File f = selectDestination("保存项目", (projectFile != null && naming.project.isEmpty()
+                ? Naming.safeStem(Naming.stem(projectFile.getName())) : baseName()) + ProjectIO.EXT, ProjectIO.EXT);
+        if (keep != null) prefs.put("lastSaveDir", keep); else prefs.remove("lastSaveDir");
+        if (f == null) { if (onSaved != null) onSaved.accept("cancel"); return; }
+        SaveTarget target = prepareTarget(f, onSaved);
+        if (target == null) return;
+        if (target.revision != null && !confirmOverwrite(f)) {
+            if (onSaved != null) onSaved.accept("cancel");
+            return;
+        }
+        prefs.put("lastSaveDir", f.getParent());
+        writeProject(target, onSaved);
+    }
+
+    private static final class SaveTarget {
+        final File file;
+        final String revision;
+        SaveTarget(File file, String revision) { this.file = file; this.revision = revision; }
+        boolean matches(File other) {
+            return other != null && ProjectIO.normalized(file).equals(ProjectIO.normalized(other));
+        }
+    }
+
+    private SaveTarget writing, queuedSave;
     private java.util.function.Consumer<String> queuedDone;
+
+    private SaveTarget prepareTarget(File f, java.util.function.Consumer<String> done) {
+        try {
+            boolean current = projectFile != null && ProjectIO.normalized(f).equals(ProjectIO.normalized(projectFile));
+            return new SaveTarget(f, current ? projectRevision : ProjectIO.targetRevision(f));
+        } catch (java.io.IOException ex) {
+            String error = "无法核对目标文件：" + f.getName();
+            setStatus(error, ex.getMessage());
+            if (done != null) done.accept(error);
+            return null;
+        }
+    }
+
+    private void queueSave(SaveTarget target, java.util.function.Consumer<String> done) {
+        java.util.function.Consumer<String> previous = queuedDone;
+        queuedSave = target;
+        queuedDone = done;
+        setStatus("已排队 · 待保存到 " + target.file.getName());
+        if (previous != null) previous.accept("busy");
+    }
+
+    void writeProject(File f, java.util.function.Consumer<String> done) {
+        if (writing != null && (writing.matches(f) || (projectFile != null &&
+                ProjectIO.normalized(projectFile).equals(ProjectIO.normalized(f))))) {
+            queueSave(writing, done);
+            return;
+        }
+        SaveTarget target = prepareTarget(f, done);
+        if (target != null) writeProject(target, done);
+    }
 
     /**
      * captures the state now and writes it once the image's checksum is known (normally already computed in the
@@ -1241,16 +1341,11 @@ public class MainFrame extends JFrame {
      * to the project file and are the comparison records marked as saved — a record added or an image opened while
      * the file was being written is not in it. done (tests) runs on the event thread with null or the error message.
      */
-    void writeProject(final File f, final java.util.function.Consumer<String> done) {
-        if (saving) {
-            if (queuedDone != null) queuedDone.accept("busy");   // an earlier waiting request is replaced by this one
-            queuedSave = f;
-            queuedDone = done;
-            setStatus("已排队 · 待保存到 " + f.getName());
-            return;
-        }
-        final boolean sameFile = projectFile != null && ProjectIO.normalized(f).equals(ProjectIO.normalized(projectFile));
-        final String expected = sameFile ? projectRevision : null;
+    private void writeProject(final SaveTarget target, final java.util.function.Consumer<String> done) {
+        if (writing != null) { queueSave(target, done); return; }
+        final File f = target.file;
+        final boolean sameFile = target.matches(projectFile);
+        final String expected = sameFile ? projectRevision : target.revision;
         String protectedReason = sameFile ? copyReason : null;
         if (SampleProjects.bundled(f)) protectedReason = "示例项目只读。";
         if (protectedReason != null) {
@@ -1258,7 +1353,7 @@ public class MainFrame extends JFrame {
             if (done != null) done.accept(protectedReason);
             return;
         }
-        saving = true;
+        writing = target;
         final java.util.Map<String, Object> root = captureProject();
         final String snapshot = contentSnapshot();   // the same moment: what this file will hold
         final String records = recordsDigest();
@@ -1327,7 +1422,10 @@ public class MainFrame extends JFrame {
                         unavailableSnapshots.isEmpty() ? null : String.join("、",unavailableSnapshots), revision};
             }
             protected void done() {
-                saving = false;
+                SaveTarget q = queuedSave;
+                java.util.function.Consumer<String> qd = queuedDone;
+                writing = queuedSave = null;
+                queuedDone = null;
                 setCursor(Cursor.getDefaultCursor());
                 String err = null, shaProblem = null, recordsNoSha = null, missingSnapshots=null;
                 String writtenRevision = null;
@@ -1364,32 +1462,29 @@ public class MainFrame extends JFrame {
                     if (missingSnapshots!=null) msg.append("。以下历史图像快照未能复制，曲线和原有来源信息已保留：").append(missingSnapshots);
                     setStatus(msg.toString(), msg + "\n" + f.getAbsolutePath());
                 } else if (conflict) {
-                    if (gen == imageGen) { copyReason = err; updateTitle(); }
-                    setStatus("未覆盖原项目 · 请另存副本", err);
-                    JOptionPane.showMessageDialog(MainFrame.this, err + "\n当前编辑已保留。请用「项目 → 保存项目副本」另存。",
+                    if (sameFile && gen == imageGen) copyReason = err;
+                    updateTitle();
+                    setStatus("未覆盖文件 · 请另存副本", err);
+                    JOptionPane.showMessageDialog(MainFrame.this, err + "\n当前编辑已保留。请选择其他文件名。",
                             "保存冲突", JOptionPane.WARNING_MESSAGE);
                 } else {
                     JOptionPane.showMessageDialog(MainFrame.this, "保存项目失败：" + err, "保存失败", JOptionPane.ERROR_MESSAGE);
                     setStatus("保存项目失败：" + err);
                 }
                 if (done != null) done.accept(err);
-                if (queuedSave != null) {                 // the save asked for meanwhile, with the state as it is now
-                    File q = queuedSave;
-                    java.util.function.Consumer<String> qd = queuedDone;
-                    queuedSave = null;
-                    queuedDone = null;
-                    // The second click may predate a new drag or an incomplete field. Re-check
-                    // immediately before taking the new snapshot, just as for a direct save.
-                    if (commitPendingEdits("保存项目")) {
+                if (q != null) {
+                    // Recheck the latest edits. A failed save or a changed image cancels the request.
+                    if (err == null && gen == imageGen && writing == null && target.matches(projectFile)
+                            && commitPendingEdits("保存项目")) {
                         endCalibration(false);
-                        writeProject(q, qd);
-                    } else if (qd != null) qd.accept("cancel");
+                        writeProject(q == target ? new SaveTarget(f, writtenRevision) : q, qd);
+                    } else if (qd != null) qd.accept(err == null ? "cancel" : err);
                 }
-                if (!saving && !afterSave.isEmpty()) {         // each asks again; one that starts a save queues the rest
+                if (writing == null && !afterSave.isEmpty()) {         // each asks again; one that starts a save queues the rest
                     List<Runnable> waiting = new java.util.ArrayList<Runnable>(afterSave);
                     afterSave.clear();
                     for (Runnable r : waiting) {
-                        if (saving) afterSave.add(r); else r.run();
+                        if (writing != null) afterSave.add(r); else r.run();
                     }
                 }
             }
@@ -1617,7 +1712,7 @@ public class MainFrame extends JFrame {
     void whenSaved(final String action, final boolean recordsGo, final Runnable proceed, final Runnable cancelled) {
         // a number typed without Enter is applied first: it then counts as a change, and the question comes
         if (!commitPendingEdits(action)) { if (cancelled != null) cancelled.run(); return; }
-        if (saving) {                             // a project is being written: ask again when it is done
+        if (writing != null) {                    // a project is being written: ask again when it is done
             afterSave.add(() -> whenSaved(action, recordsGo, proceed, cancelled));
             setStatus("正在保存项目，保存完后再" + action);
             return;
@@ -1635,13 +1730,11 @@ public class MainFrame extends JFrame {
                 action, JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, opts, opts[0]);
         if (a == 1) { proceed.run(); return; }
         if (a != 0) { if (cancelled != null) cancelled.run(); return; }
-        File f = projectFile;
-        if (f == null || copyReason != null) {
-            f = chooseSave("保存项目", baseName() + resstudio.io.ProjectIO.EXT, resstudio.io.ProjectIO.EXT);
-            if (f == null) { if (cancelled != null) cancelled.run(); return; }
-        }
-        // changes made while the file was being written are not in it: then the question comes again
-        writeProject(f, err -> { if (err == null) whenSaved(action, recordsGo, proceed, cancelled); else if (cancelled != null) cancelled.run(); });
+        // Edits made while writing still require a decision before closing or opening another project.
+        saveToProject(false, err -> {
+            if (err == null) whenSaved(action, recordsGo, proceed, cancelled);
+            else if (cancelled != null) cancelled.run();
+        });
     }
 
     /** opens a project: finds and checks its image, loads it in the background, then restores the analysis */
@@ -1815,7 +1908,7 @@ public class MainFrame extends JFrame {
             t.start();
             return;
         }
-        if (saving) { afterSave.add(() -> afterLoading(state0, action, recordsGo, go, cancelled)); return; }   // a save started meanwhile
+        if (writing != null) { afterSave.add(() -> afterLoading(state0, action, recordsGo, go, cancelled)); return; }   // a save started meanwhile
         if (loadToken().equals(state0) && !anyPendingInput()) { go.run(); return; }
         whenSaved(action, recordsGo, go, () -> {
             // text that could not be applied stopped it: say that, not only "changes meanwhile"
@@ -1860,6 +1953,19 @@ public class MainFrame extends JFrame {
         }
     }
 
+    /** Validate even the inactive tool against its own coordinate system before either mode computes. */
+    private static boolean clipProjectRoi(java.util.Map<String,Object> state, String key, String label,
+                                          int width, int height, List<String> notes) {
+        if (state == null) return false;
+        Rectangle saved = ProjectIO.rect(state, key);
+        if (saved == null) return false;
+        Rectangle visible = ImageViewer.clipRoi(saved, width, height);
+        if (saved.equals(visible)) return false;
+        state.put(key, ProjectIO.rect(visible));
+        notes.add(label + (visible == null ? "在视图外，已清除，请重新框选" : "超出视图，已裁去越界部分"));
+        return true;
+    }
+
     /** @param checks the comparison records' image files as checked ({@link resstudio.io.ProjectIO#checkSources}) */
     private String applyProjectState(java.util.Map<String, Object> root, LoadedImage li, File pf, Boolean same, File imageFile, List<Object[]> checks) {
         java.util.Map<String, Object> im = resstudio.io.Json.obj(root, "image");
@@ -1867,6 +1973,7 @@ public class MainFrame extends JFrame {
         java.util.Map<String, Object> em = resstudio.io.Json.obj(root, "edge"), lm = resstudio.io.Json.obj(root, "lp");
         List<String> notes = new java.util.ArrayList<String>();
         int badRecords, badEdits = 0;
+        boolean adjustedRoi = false;
         List<CardRecord> cardRecords;
         try { cardRecords=CardRecord.read(root); }
         catch (java.io.IOException bad) { return bad.getMessage(); }
@@ -1897,6 +2004,9 @@ public class MainFrame extends JFrame {
                 lpViewChecked = explicit;
                 lpViewAuto = !explicit;
                 autoAngle = Double.NaN;
+                ViewTransform cardView = lpViewTransform();
+                adjustedRoi = clipProjectRoi(em, "roi", "刃边选区", img.width(), img.height(), notes);
+                adjustedRoi |= clipProjectRoi(lm, "rect", "线对选区", cardView.viewW, cardView.viewH, notes);
                 badRecords = edge.restoreState(em, true);
                 lp.restoreState(lm, true);
                 String sn = lm == null ? null : lp.specRestoreNote(resstudio.io.Json.str(root, "app"));
@@ -1905,7 +2015,7 @@ public class MainFrame extends JFrame {
                 if (active != want) setMode(want);
             } else badRecords = edge.restoreRecords(em);   // only the records: the image now shown keeps its analysis
             lp.setHistory(cardRecords);
-            if (li == null && recordCount() > 0) pages.show(workspace, "analysis");
+            if (li == null && recordCount() > 0) showAnalysis();
         } finally {
             restoring = false;
         }
@@ -1922,6 +2032,7 @@ public class MainFrame extends JFrame {
         if (projectFile != null) {
             if (SampleProjects.bundled(pf)) copyReason = "示例项目受保护。";
             else if (badRecords > 0) copyReason = "部分记录未恢复。";
+            else if (adjustedRoi) copyReason = "选区超出范围。";
             else if (Boolean.FALSE.equals(same)) copyReason = "图像与项目记录不符。";
             if (copyReason != null) notes.add(copyReason + "保存时请另存副本");
         }
@@ -1952,7 +2063,7 @@ public class MainFrame extends JFrame {
         }
         for (String n : notes) s.append("\n• ").append(n);
         String verdict = li == null ? "仅恢复对比记录" :
-                !diff.isEmpty() ? "重算结果不一致" : Boolean.FALSE.equals(same) ? "来源图像已变化" :
+                adjustedRoi ? "选区越界 · 请核对后另存" : !diff.isEmpty() ? "重算结果不一致" : Boolean.FALSE.equals(same) ? "来源图像已变化" :
                 same == null ? "来源无法核对" : "来源核对通过";
         setStatus(verdict + (notes.isEmpty() ? "" : " · " + notes.size() + " 条说明")
                 + "    |    " + pf.getName(), s.toString());
@@ -1982,7 +2093,7 @@ public class MainFrame extends JFrame {
     }
 
     File projectFileForTest() { return projectFile; }
-    boolean savingForTest() { return saving; }
+    boolean savingForTest() { return writing != null; }
 
     /**
      * the window's close button: unsaved changes of the project, or comparison records never saved in one, would be
@@ -2178,9 +2289,9 @@ public class MainFrame extends JFrame {
         if (!prefs.getBoolean("lpAutoStraighten", true)) return null;
         Straightener.Result d = Straightener.detect(img, null);
         if (!d.found || Math.abs(d.angleDeg) < 0.2) return null;
-        applyLpView(ViewTransform.straightened(img.width(), img.height(), d.angleDeg));
+        String note = applyLpView(ViewTransform.straightened(img.width(), img.height(), d.angleDeg));
         autoAngle = lpAngle();
-        straightenNote = String.format(Locale.US, "检测到线对卡倾斜 %.2f°，已自动摆正（只转显示，测量仍用原始像素）", Math.abs(d.angleDeg));
+        straightenNote = String.format(Locale.US, "检测到线对卡倾斜 %.2f°，已自动摆正（只转显示，测量仍用原始像素）", Math.abs(d.angleDeg)) + note;
         return straightenNote;
     }
 
@@ -2190,9 +2301,9 @@ public class MainFrame extends JFrame {
         endCalibration(false);
         double before = lpAngle();
         if (lpView != null) {
-            applyLpView(null);
+            String note = applyLpView(null);
             userViewChange(before);
-            setStatus("已恢复原始方向");
+            setStatus("已恢复原始方向" + note);
             return;
         }
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
@@ -2203,9 +2314,9 @@ public class MainFrame extends JFrame {
             setStatus(String.format(Locale.US, "图像几乎没有倾斜（%.2f°），不需要摆正", Math.abs(d.angleDeg)));
             return;
         }
-        applyLpView(ViewTransform.straightened(img.width(), img.height(), d.angleDeg));
+        String note = applyLpView(ViewTransform.straightened(img.width(), img.height(), d.angleDeg));
         userViewChange(before);
-        setStatus(String.format(Locale.US, "显示旋转 %.2f° · 测量使用原始像素", Math.abs(d.angleDeg)));
+        setStatus(String.format(Locale.US, "显示旋转 %.2f° · 测量使用原始像素", Math.abs(d.angleDeg)) + note);
     }
 
     void straightenNowIfWanted() {
@@ -2219,12 +2330,13 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void applyLpView(ViewTransform v) {
+    private String applyLpView(ViewTransform v) {
         ViewTransform from = view();
         lpView = v;
         refreshDisplay(true);
         updateStraightenButton();
-        if (active == lp) lp.viewChanged(from, view());
+        String note = active == lp ? lp.viewChanged(from, view()) : null;
+        return note == null ? "" : " · " + note;
     }
 
     private void updateStraightenButton() {

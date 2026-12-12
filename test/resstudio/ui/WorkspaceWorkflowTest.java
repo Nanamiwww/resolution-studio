@@ -66,6 +66,7 @@ final class WorkspaceWorkflowTest {
         if (items.isEmpty()) return;
         File project=items.get(0).file;
         String hash=ProjectIO.sha256(project);
+        Dimension initial=event(()->{ Dimension size=f.getSize(); f.setSize(900,580); f.validate(); return size; });
         event(()->{
             find(f,JButton.class,b->"start.edge".equals(b.getName())).doClick(0);
             return null;
@@ -75,6 +76,14 @@ final class WorkspaceWorkflowTest {
         event(()->{
             check("鼠标打开刃边示例并重算",project.equals(f.projectFileForTest()) && f.viewer.isShowing()
                     && f.edge.currentResult()!=null && Math.abs(f.edge.currentResult().mtf20-.25122)<1e-4);
+            JSplitPane split=find(f,JSplitPane.class,p->p.getOrientation()==JSplitPane.HORIZONTAL_SPLIT
+                    && SwingUtilities.isDescendingFrom(f.viewer,p));
+            JSplitPane stack=(JSplitPane)split.getLeftComponent();
+            ChartPanel plot=find(stack.getBottomComponent(),ChartPanel.class,Component::isShowing);
+            check("启动页缩小后首次打开仍显示参数和图表",split.getRightComponent().getWidth()>=340
+                    && plot!=null && plot.getHeight()>=100 && f.viewer.getHeight()>60);
+            f.setSize(initial);
+            f.validate();
             check("示例文件受保护",f.getTitle().contains("只读"));
             String[] err={null};
             f.writeProject(project,s->err[0]=s);
@@ -224,6 +233,9 @@ final class WorkspaceWorkflowTest {
                         {"Ctrl+Shift+S","project"},{"全部帧平均","frames"},{"分享项目副本","share"},
                         {"45.55% 3.85","ctf"},{"添加文件夹","batch"},{"帧间汇总","repeat"},{"ImageJ","imagej"},
                         {"未保存","project"},{"保存项目副本","project"},{"另存","project"},{"测量方案","batch"},
+                        {"CNR","quality"},{"FWHM","quality"},{"Nyquist","quality"},{"pixel pitch","pitch"},
+                        {"um","pitch"},{"μm","pitch"},{"PSF","checks"},{"MTF50","edge-export"},
+                        {"ISO 12233","validation"},{"gamma","frames"},{"Presampled MTF","compare"},
                         {"当前图表","edge-export"},{"按长度标定","ruler"},{"使用指南","keys"}}) {
                     guide.search.setText(pair[0]);
                     if(!pair[1].equals(guide.manualTopic(manual).getFragment())) throw new AssertionError(pair[0]);
@@ -234,6 +246,12 @@ final class WorkspaceWorkflowTest {
                         throw new AssertionError("Topic search: "+Guide.PAGES[i][1]);
                 }
                 check("手册检索优先匹配功能和七个主题，支持多词和全角快捷键",true);
+                guide.search.setText("术语");
+                check("术语表在 F1 中保留英文全称且无表格标记",find(guide,JTextPane.class,
+                        t->t.getText().contains("Modulation Transfer Function") && !t.getText().contains("| ---"))!=null);
+                guide.search.setText("示例");
+                check("F1 正文保留交叉引用文字并隐藏链接标记",find(guide,JTextPane.class,
+                        t->t.getText().contains("第 28 节") && !t.getText().contains("](#"))!=null);
             }
             guide.search.setText("not-found-000");
             check("帮助无匹配时手册按钮定位目录",guide.model.isEmpty()
@@ -394,6 +412,134 @@ final class WorkspaceWorkflowTest {
         io(done->f.openProject(new File(samples,"CTF.rsproj"),done));
     }
 
+    /** Keep both saves in the same event so the first worker cannot finish on the EDT between clicks. */
+    private static void saveAsQueue(MainFrame f,File tmp,File original) throws Exception {
+        Files.write(original.toPath(),new byte[]{'\n'},java.nio.file.StandardOpenOption.APPEND);
+        String external=ProjectIO.sha256(original);
+        File next=new File(tmp,"新项目.rsproj");
+        io(done->{
+            f.writeProject(next,done);
+            f.lp.setThresholdForTest(28.25);
+            f.saveProject(false);
+        });
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);
+        while(event(f::savingForTest) && System.nanoTime()<deadline) Thread.sleep(25);
+        check("另存中再次保存不改写旧项目",external.equals(ProjectIO.sha256(original))
+                && event(()->next.equals(f.projectFileForTest()) && !f.savingForTest()));
+        String revision=ProjectIO.sha256(next);
+        check("排队保存在新文件中写入最新编辑和版本",Json.num(Json.obj(ProjectIO.read(next),"lp"),"threshold")==28.25
+                && event(()->revision.equals(f.projectRevision()) && !f.projectChanged()));
+
+        // Change the destination inside the actual confirmation dialog, before the worker starts.
+        File target=new File(tmp,"已存在.rsproj");
+        Files.copy(next.toPath(),target.toPath());
+        CompletableFuture<String> conflict=new CompletableFuture<>();
+        javax.swing.Timer timer=event(()->{
+            javax.swing.Timer monitor=new javax.swing.Timer(50,null);
+            monitor.addActionListener(e->{
+                for(Window w:Window.getWindows()) if(w instanceof JDialog && w.isShowing()) {
+                    JDialog dialog=(JDialog)w;
+                    JFileChooser chooser=find(w,JFileChooser.class,c->true);
+                    if(chooser!=null) { chooser.setSelectedFile(target); chooser.approveSelection(); return; }
+                    if("文件已存在".equals(dialog.getTitle())) {
+                        try { Files.write(target.toPath(),new byte[]{'\n'},java.nio.file.StandardOpenOption.APPEND); }
+                        catch(java.io.IOException ex) { conflict.completeExceptionally(ex); dialog.dispose(); return; }
+                        find(w,JOptionPane.class,p->true).setValue(JOptionPane.YES_OPTION);
+                        return;
+                    }
+                    if("保存冲突".equals(dialog.getTitle())) {
+                        monitor.stop();
+                        dialog.dispose();
+                        conflict.complete(f.statusForTest());
+                        return;
+                    }
+                }
+            });
+            f.lp.setThresholdForTest(31.5);
+            monitor.start();
+            f.saveProject(true);
+            f.saveProject(false);
+            return monitor;
+        });
+        try { conflict.get(12,TimeUnit.SECONDS); }
+        finally { event(()->{timer.stop();return null;}); }
+        check("另存冲突取消排队保存，保留更改与原绑定",event(()->!f.savingForTest() && f.projectChanged()
+                && next.equals(f.projectFileForTest()) && !f.getTitle().contains("只读") && f.lp.thresholdForTest()==31.5)
+                && revision.equals(ProjectIO.sha256(next)) && target.length()==next.length()+1);
+        io(done->f.writeProject(next,done));
+    }
+
+    private static void viewBounds(MainFrame f,File samples,File tmp) throws Exception {
+        File turned=new File(tmp,"摆正整幅.rsproj"), plain=new File(tmp,"恢复方向.rsproj");
+        Rectangle full=event(()->{
+            f.setMode(f.lp);
+            f.setImage(ImageOpener.open(new File(samples,"示例_倾斜线对卡_50um.tif")),null,null,1);
+            if(f.view().isIdentity()) f.toggleStraighten();
+            Rectangle selection=new Rectangle(4,f.viewer.imageHeight()/2-30,f.viewer.imageWidth()-8,60);
+            f.lp.importRect(selection);
+            check("摆正画布允许宽于原图的矩形",selection.width>f.img.width()
+                    && selection.equals(f.lp.resultForTest().profile.rect));
+            return selection;
+        });
+        io(done->f.writeProject(turned,done));
+        io(done->f.openProject(turned,done));
+        event(()->{
+            check("摆正项目重开时按旋转后的画布恢复矩形",full.equals(f.viewer.getRoi())
+                    && full.equals(f.lp.resultForTest().profile.rect) && !f.getTitle().contains("只读"));
+            f.toggleStraighten();
+            Rectangle box=f.viewer.getRoi();
+            check("恢复原方向后显示和测量使用同一矩形",box.x==0 && box.width==f.img.width()
+                    && box.equals(f.lp.resultForTest().profile.rect) && f.lp.resultForTest().groups.size()==7
+                    && f.statusForTest().contains("裁至"));
+            return null;
+        });
+        io(done->f.writeProject(plain,done));
+        io(done->f.openProject(plain,done));
+        check("原方向保存重开后仍为七组且重算一致",event(()->f.lp.resultForTest().groups.size()==7
+                && f.viewer.getRoi().equals(f.lp.resultForTest().profile.rect)
+                && f.lastProjectReport.contains("重新计算的结果与保存时一致")));
+        java.util.Map<String,Object> data=ProjectIO.read(turned);
+        Json.obj(data,"edge").put("roi",Arrays.asList(350,-10,160,260));
+        data.put("mode","edge");
+        File old=new File(tmp,"越界项目.rsproj");
+        ProjectIO.write(old,data);
+        io(done->f.openProject(old,done));
+        event(()->{
+            check("旧项目越界时仅保留有效部分，并保护原文件",new Rectangle(350,0,160,250).equals(f.edge.roiForTest())
+                    && f.viewer.getRoi().equals(f.edge.roiForTest()) && f.getTitle().contains("只读")
+                    && f.statusForTest().contains("选区越界") && f.lastProjectReport.contains("刃边选区超出视图"));
+            f.setMode(f.lp);
+            check("后台恢复的线对矩形不受刃边画布限制",full.equals(f.viewer.getRoi())
+                    && full.equals(f.lp.resultForTest().profile.rect));
+            return null;
+        });
+        Json.obj(data,"lp").put("rect",Arrays.asList(350,-900,160,260));
+        ProjectIO.write(old,data);
+        io(done->f.openProject(old,done));
+        event(()->{
+            f.setMode(f.lp);
+            check("完全在视图外的矩形不会移到边缘参与测量",f.viewer.getRoi()==null && f.lp.resultForTest()==null
+                    && f.lastProjectReport.contains("线对选区在视图外"));
+            return null;
+        });
+    }
+
+    private static void recordsTitle(File samples,File tmp) throws Exception {
+        File only=new File(tmp,"仅含记录.rsproj");
+        java.util.Map<String,Object> data=ProjectIO.read(new File(samples,"Compare.rsproj"));
+        data.remove("image");
+        ProjectIO.write(only,data);
+        MainFrame frame=event(()->{MainFrame result=new MainFrame(false);result.setVisible(true);return result;});
+        try {
+            io(done->frame.openProject(only,done));
+            event(()->{frame.edge.setRecordVisibleForTest(0,false);return null;});
+            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(6);
+            while(!event(()->frame.getTitle().contains("未保存")) && System.nanoTime()<deadline) Thread.sleep(60);
+            check("只恢复记录时修改可见性也显示未保存",event(()->frame.img==null && frame.projectFileForTest()==null
+                    && frame.recordsUnsaved() && frame.getTitle().contains("未保存")));
+        } finally { event(()->{frame.dispose();return null;}); }
+    }
+
     static void run(MainFrame f,File samples,File tmp) throws Exception {
         io(done->f.openProject(new File(samples,"MTF.rsproj"),done));
         queued(f,tmp);
@@ -432,5 +578,8 @@ final class WorkspaceWorkflowTest {
         io(done->f.writeProject(copy,done));
         check("另存副本后恢复可写状态",event(()->!f.projectChanged() && !f.getTitle().contains("只读"))
                 && changed.equals(ProjectIO.sha256(project)) && Json.num(Json.obj(ProjectIO.read(copy),"lp"),"threshold")==25.5);
+        saveAsQueue(f,tmp,copy);
+        viewBounds(f,samples,tmp);
+        recordsTitle(samples,tmp);
     }
 }

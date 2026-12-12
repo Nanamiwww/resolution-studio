@@ -48,6 +48,8 @@ final class NamingDialog extends JDialog {
         JLabel image = Widgets.muted(app.imageName());
         image.putClientProperty("html.disable", true);
         image.setHorizontalAlignment(SwingConstants.RIGHT);
+        image.setBorder(new EmptyBorder(0,0,0,8));
+        if (app.imageName() != null) image.setToolTipText("<html>" + MainFrame.esc(app.imageName()) + "</html>");
         header.add(image);
         root.add(header, BorderLayout.NORTH);
         JPanel form = panel(new GridBagLayout());
@@ -254,7 +256,7 @@ final class NamingDialog extends JDialog {
         g.gridwidth = span;
         g.weightx = weight;
         g.fill = GridBagConstraints.HORIZONTAL;
-        g.insets = new Insets(4, x == 2 ? 12 : 0, 4, x == 0 && span == 1 ? 12 : 0);
+        g.insets = new Insets(4, x == 2 ? 12 : 0, 4, (x == 0 || x == 2) && span == 1 ? 12 : 0);
         p.add(c, g);
     }
 

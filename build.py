@@ -156,6 +156,8 @@ def portable_manual():
     guide = re.sub(r"(?m)^!\[.*?\]\(.*?\)\n", "", guide)
     guide = re.sub(r'(?m)^<a id="[^"]+"></a>\n*', "", guide)
     guide = re.sub(r"(?m)^#{1,4} ", "", guide)
+    guide = re.sub(r"(?m)^\| --- \| --- \|\n", "", guide)
+    guide = re.sub(r"(?m)^\| ([^|\n]+) \| ([^|\n]+) \|$", r"\1　\2", guide)
     guide = re.sub(r"(?m)^> ", "", guide).replace("**", "")
     guide = guide.replace("Resolution Studio 使用手册\n", "Resolution Studio 使用手册\n\n图文版请打开同目录的「使用手册.html」。\n", 1)
     guide = re.sub(r"\n{3,}", "\n\n", guide)

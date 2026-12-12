@@ -167,7 +167,7 @@ public class ReleaseWorkflowTest {
         check("两个内存来源的 ROI 均可加入对比",f.edge.savedCount()==2);
         JPopupMenu menu=new JPopupMenu(); f.edge.fillExportMenu(menu);
         JMenuItem edit=find(menu,JMenuItem.class,b->b.getText().contains("汇总重复测量"));
-        boolean[] edited={false};
+        boolean[] edited={false}, grouped={false};
         javax.swing.Timer timer=new javax.swing.Timer(50,null);
         timer.addActionListener(e->{
             for(Window w:Window.getWindows()) if(w instanceof JDialog && w.isShowing()) {
@@ -176,13 +176,48 @@ public class ReleaseWorkflowTest {
                 timer.stop();
                 detail.setValueAt("同一条件",0,0); detail.setValueAt("同一条件",1,0);
                 JTable sum=find(w,JTable.class,t->t.getColumnCount()==Repeatability.SUMMARY.length);
-                edited[0]=sum!=null && sum.getRowCount()==1 && "2".equals(sum.getValueAt(0,3));
+                edited[0]=sum!=null && sum.getRowCount()==1 && "2".equals(sum.getValueAt(0,sum.getColumnModel().getColumnIndex("记录数")));
+                if (edited[0]) {
+                    int column=sum.getColumnModel().getColumnIndex("MTF20 均值");
+                    String value=(String)sum.getValueAt(0,column);
+                    JLabel display=(JLabel)sum.prepareRenderer(sum.getCellRenderer(0,column),0,column);
+                    grouped[0]="条件".equals(sum.getColumnName(1)) && column<7 && !value.isEmpty()
+                            && resstudio.core.Numbers.decimal(Double.parseDouble(value),3).equals(display.getText())
+                            && !value.equals(display.getText());
+                }
                 find(w,JButton.class,b->"关闭".equals(b.getText())).doClick();
             }
         });
         timer.start(); try { edit.doClick(); } finally { timer.stop(); }
         check("重复测量窗口编辑样品后实时汇总两个 ROI",edited[0]);
+        check("重复测量优先显示条件和均值，显示修约不更改原数值",grouped[0]);
     }
+    private static void importedBounds(File samples,File tmp) throws Exception {
+        MainFrame f=event(()->{
+            MainFrame frame=new MainFrame(true);
+            frame.setVisible(true);
+            frame.setMode(frame.edge);
+            ImagePlus imp=ImageOpener.open(new File(samples,"示例_模拟钨刃边_139um.tif")).original;
+            imp.setRoi(new ij.gui.Roi(350,-10,160,260));
+            WindowManager.setTempCurrentImage(imp);
+            frame.importFromImageJ();
+            check("ImageJ 越界矩形只保留实际选择的像素并提示",new Rectangle(350,0,160,250).equals(frame.viewer.getRoi())
+                    && frame.viewer.getRoi().equals(frame.edge.roiForTest()) && frame.statusForTest().contains("裁至"));
+            return frame;
+        });
+        double measured=event(()->f.edge.currentResult().mtf10);
+        File p=new File(tmp,"越界导入.rsproj");
+        io(done->f.writeProject(p,done));
+        io(done->f.openProject(p,done));
+        event(()->{
+            check("ImageJ 越界矩形保存重开后结果一致",f.edge.currentResult().mtf10==measured &&
+                    f.lastProjectReport.contains("重新计算的结果与保存时一致"));
+            f.dispose();
+            WindowManager.setTempCurrentImage(null);
+            return null;
+        });
+    }
+
     public static void main(String[] args) throws Exception {
         System.setProperty("java.util.prefs.PreferencesFactory",MemoryPreferences.class.getName());
         Preferences.userRoot().node("resstudio").putBoolean("lpAutoStraighten",false);
@@ -287,6 +322,7 @@ public class ReleaseWorkflowTest {
                 check("历史快照缺失时新项目仍保存曲线并说明原因",kept.isFile() && f.statusForTest().contains("曲线和原有来源信息已保留"));
                 f.dispose(); WindowManager.setTempCurrentImage(null); return null;
             });
+            importedBounds(samples,new File(args[1]));
             System.out.println("Swing 插件工作流 "+passed+" 项通过"); exit=0;
         } catch(Throwable t) { t.printStackTrace(); }
         finally { System.exit(exit); }

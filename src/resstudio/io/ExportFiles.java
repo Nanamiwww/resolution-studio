@@ -26,11 +26,24 @@ public final class ExportFiles {
     interface BeforeCommit { void check() throws IOException; }
 
     static void write(File file, Encoder body, BeforeCommit before) throws IOException {
+        commit(file, body, before, true);
+    }
+
+    /** ATOMIC_MOVE may replace an existing target even without REPLACE_EXISTING. */
+    static void writeNew(File file, Encoder body) throws IOException {
+        commit(file, body, () -> {}, false);
+    }
+
+    private static void commit(File file, Encoder body, BeforeCommit before, boolean replace) throws IOException {
         Path target = file.toPath().toAbsolutePath();
         Path temporary = Files.createTempFile(target.getParent(), ".rs-export-", ".tmp");
         try {
             try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(temporary))) { body.write(out); }
             before.check();
+            if (!replace) {
+                Files.move(temporary, target);
+                return;
+            }
             try {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException unsupported) {
