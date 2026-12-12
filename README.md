@@ -2,7 +2,7 @@
 
 在 Windows 或 ImageJ / Fiji 中测量刃边 **MTF** 与线对卡 **CTF**，比较曲线并保存选区和结果。
 
-**[下载最新版](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · **[示例工程 ZIP](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)** · [使用手册](docs/manual.md) · [English](README.en.md) · [科研引用](CITATION.cff)
+**[下载最新版](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · **[示例工程 ZIP](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)** · [图文手册](docs/manual.md) · [PDF](https://github.com/Nanamiwww/resolution-studio/releases/download/v1.8.0/Resolution-Studio-1.8.0-manual.pdf) · [English](README.en.md) · [科研引用](CITATION.cff)
 
 [![最新版本](https://img.shields.io/github/v/release/Nanamiwww/resolution-studio)](https://github.com/Nanamiwww/resolution-studio/releases/latest) [![Windows 和 Ubuntu 构建与测试](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) [![自有代码 MIT 许可](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -13,22 +13,23 @@
 
 **模拟钨刃边**　像素尺寸 139 µm，倾角 3.20°。图中选区的 MTF20 为 **1.81 lp/mm**，MTF10 为 **2.17 lp/mm**。[放大观看 17 秒演示](docs/images/edge-demo.gif) · [静态截图](docs/images/edge.png) · [查看导出图](samples/results/MTF.png)
 
-## 启动并复现上图
+## 开始测量
 
-在发布页选择**应用完整包**，全部解压。一个 ZIP 包含两种使用方式，任选其一。
+下载**应用完整包**并全部解压。包内含三套示例、图文手册和两种运行方式。
 
-- **Windows 独立版**　双击 `启动 Resolution Studio.bat`。需要 Java 8 或更高版本，可用本机或 ImageJ / Fiji 自带的 Java。完整包未附 Java 运行时。
-- **ImageJ / Fiji 插件**　把 `插件版/Resolution_Studio.jar` 复制到 `plugins` 目录并重启，选择 **Plugins → Resolution Studio**。已有图像、选区和线宽会一同导入。
+- **Windows 独立版**　双击 `启动 Resolution Studio.bat`。需要 Java 8 或更高版本，可用本机或 ImageJ / Fiji 自带的 Java。应用包未附 Java 运行时。
+- **ImageJ / Fiji 插件**　将 `插件版/Resolution_Studio.jar` 复制到 `plugins` 目录并重启，选择 **Plugins → Resolution Studio**。可带入当前图像、选区和线宽。
 
-[下载示例工程](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)并全部解压，将 **`MTF.rsproj`** 拖进软件窗口。程序会核对原图、恢复选区并重新计算。切换 ESF、LSF 和 MTF 标签可查看从边缘灰度到频率响应的过程。[选区坐标与预期结果](samples/README.md)
+在[启动页](docs/images/start.png)右侧选择 **刃边 MTF**，按 **F** 放大选区。切换 ESF、LSF 和 MTF 查看曲线。按 **Ctrl+S** 加入对比，按 **Ctrl+Shift+S** 保存项目副本。也可将单独下载的 `MTF.rsproj` 拖入窗口。[示例参数与预期结果](samples/README.md)
 
-## 1.7.0 新功能
+## 1.8.0 新功能
 
-- **对比测量**　按 Ctrl+S 保存当前测量。线对历史可比较不同判据下的结果。按 F2 设置样品标签与命名模板。
-- **批量分析**　按 Ctrl+Shift+B 保存或载入 ROI 方案，处理已对齐的图像。先核对方向、通道、帧和标定。
-- **报告与分享**　按 Ctrl+Shift+P 导出离线实验报告。「导出 → 分享项目副本」生成使用相对路径的工程包，可选附带原图。
+- **编辑选区**　Ctrl+Z 撤销，Ctrl+Y 重做。拖动时按 Esc 取消。已加入对比的测量保留原始选区和参数。
+- **检查批量输入**　按 Ctrl+Shift+B，载入 ROI 方案并添加图像。先点「检查输入」查看异常，再移除不合适的文件。导出前请另行核对图像位置、方向与倍率。[批量操作图](docs/manual.md#batch)
+- **保护项目**　随包示例默认只读。项目被移走、被其他窗口修改或正在保存时，可将当前编辑另存为副本。[项目核对与恢复](docs/manual.md#project)
+- **查找操作**　按 F1 搜索功能或快捷键。点击「图文手册」查看带编号的操作图，可放大对照。单独安装插件也能检索正文。[30 节图文手册](docs/manual.md) · [快捷键](docs/manual.md#keys)
 
-按 F1 搜索图解指南。旧项目请另存副本，避免旧版重新保存时丢失线对历史。[完整更新记录](CHANGELOG.md)
+按 F2 设置标签与命名模板，Ctrl+Shift+P 导出离线实验报告。升级后请为旧项目保留副本，避免早期版本重新保存时丢失新字段。[完整更新记录](CHANGELOG.md)
 
 ## 线对卡能分辨到哪一组？
 
@@ -42,7 +43,7 @@
 
 打开 **`Compare.rsproj`**，在「对比记录」中勾选或隐藏曲线。下图固定像素尺寸和选区，只改变模拟刃边的高斯模糊 σ。从 0.8 增至 1.1、1.6 像素时，MTF20 依次为 **2.40、1.80、1.26 lp/mm**。
 
-![深色模式下叠加三条模拟刃边 MTF 曲线，橙色、蓝色和绿色分别对应 0.8、1.1 和 1.6 像素的高斯模糊](docs/images/compare-dark.png)
+![深色模式下叠加三条模拟刃边 MTF 曲线，橙色、蓝色和青绿色分别对应 0.8、1.1 和 1.6 像素的高斯模糊](docs/images/compare-dark.png)
 
 在自己的图像上测量后点「加入对比」，再换选区或图像。重复测量可按样品、方向和方法分别统计，帧间汇总对各帧均值等权。
 
@@ -76,14 +77,14 @@
 
 </details>
 
-[Windows 与 Ubuntu 构建](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml)对打包后的 JAR 运行回归测试。1.7.0 包含 481 项回归检查、44 项独立版界面检查和 37 项插件工作流检查。这些测试用于检查软件行为，实际测量精度还取决于标定、采集条件与选区。
+[Windows 与 Ubuntu 构建](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml)对打包后的 JAR 运行回归测试。1.8.0 包含 508 项回归检查、125 项独立版界面检查和 40 项插件工作流检查。这些测试用于检查软件行为，实际测量精度还取决于标定、采集条件与选区。
 
 ## 常见问题
 
 <details>
 <summary>双击启动脚本后找不到 Java，怎么办？</summary>
 
-先确认已经全部解压。如果装有 ImageJ / Fiji，可将它的文件夹拖入启动提示窗口并回车。也可安装 Java 8 或更高版本后重新启动。[启动说明](docs/manual.md#一启动方式)
+先确认已经全部解压。如果装有 ImageJ / Fiji，可将它的文件夹拖入启动提示窗口并回车。也可安装 Java 8 或更高版本后重新启动。[启动说明](docs/manual.md#files)
 
 </details>
 

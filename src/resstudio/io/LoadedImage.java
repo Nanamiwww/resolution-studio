@@ -367,11 +367,11 @@ public class LoadedImage implements PixelSource {
     public String colorAssumptionNote() {
         if (colorAssumption() == null) return null;
         if (grayPalette()) return colorMode == 0
-                ? "颜色：程序自动判断按原始数值分析（灰度查找表只改变显示）。如果查找表里的灰度才是要分析的数值，请在图像上方的「颜色」里改为「按调色板颜色的亮度」（即表里的灰度）"
-                : "颜色：程序自动判断按查找表里的灰度分析（灰度排列杂乱，像普通图片）。如果原始数值本身就是数据，请在图像上方的「颜色」里改为「按原始数值（颜色序号）」";
+                ? "自动按原始数值分析，灰度查找表只改变显示。如需表中灰度，在「颜色」选择「按调色板颜色的亮度」"
+                : "自动按查找表中的灰度分析。如需存储值，在「颜色」选择「按原始数值（颜色序号）」";
         return colorMode == 0
-                ? "颜色：程序自动判断按颜色序号分析（调色板颜色平滑过渡，像伪彩色显示）。如果这是普通的彩色图片，请在图像上方的「颜色」里改为「按调色板颜色的亮度」"
-                : "颜色：程序自动判断按调色板颜色的亮度分析（调色板颜色排列杂乱，像普通图片）。如果颜色序号本身就是数据（伪彩色），请在图像上方的「颜色」里改为「按原始数值（颜色序号）」";
+                ? "程序自动判断按颜色序号分析。普通彩色图像可在「颜色」选择「按调色板颜色的亮度」"
+                : "自动按调色板亮度分析。伪彩色图像如需存储值，在「颜色」选择「按原始数值（颜色序号）」";
     }
 
     /** the ways this image's colour can become gray (labels for a choice box); null when there is nothing to choose */
@@ -486,8 +486,8 @@ public class LoadedImage implements PixelSource {
             if (mode == 0) {                           // the stored values are the data; the palette only colours them
                 boolean gray = grayTable((IndexColorModel) imp.getProcessor().getColorModel());
                 g.note = !auto ? "调色板图像按原始数值（颜色序号）分析，显示改为灰度" + manual
-                        : gray ? "灰度查找表只改变显示（非线性或不是 0～255 的直线）：按原始数值分析，显示改为线性灰度（判断不对可在「颜色」里改为按查找表的灰度）"
-                        : "调色板颜色平滑过渡，判断为伪彩色显示：按原始数值分析，显示改为灰度（判断不对可在「颜色」里改为按颜色亮度）";
+                        : gray ? "灰度查找表只改变显示。自动按原始数值分析并显示线性灰度，可在「颜色」切换"
+                        : "调色板颜色连续，暂按伪彩色处理。按原始数值分析并显示灰度，可在「颜色」切换";
                 return g;
             }
             IndexColorModel icm = (IndexColorModel) imp.getProcessor().getColorModel();
@@ -610,7 +610,8 @@ public class LoadedImage implements PixelSource {
     public double calibratedPixelSizeMm() {
         Calibration c = imp.getCalibration();
         if (c == null || !c.scaled()) return 0;
-        return toMm(c.pixelWidth, c.getUnit());
+        double mm = toMm(c.pixelWidth, c.getUnit());
+        return Double.isFinite(mm) && mm > 0 ? mm : 0;
     }
 
     /** pixel height / width from the file's calibration; 1 for square pixels or when unknown */
@@ -620,7 +621,7 @@ public class LoadedImage implements PixelSource {
         double w = toMm(c.pixelWidth, c.getUnit()), h = toMm(c.pixelHeight, c.getYUnit());
         if (!(w > 0) || !(h > 0)) return 1;
         double a = h / w;
-        return Math.abs(a - 1) <= 0.002 ? 1 : a;
+        return !Double.isFinite(a) || a <= 0 || Math.abs(a - 1) <= 0.002 ? 1 : a;
     }
 
     static double toMm(double v, String unit) {

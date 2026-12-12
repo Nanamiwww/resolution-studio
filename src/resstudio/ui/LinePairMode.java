@@ -80,8 +80,8 @@ class LinePairMode extends Mode {
     JComponent chartCard() { return chartCard; }
     String viewerHint() {
         return tool == ImageViewer.TOOL_LINE
-                ? "垂直条纹画线 · Shift 约束方向 · 滚轮缩放 · 右键平移"
-                : "框选完整线组 · 滚轮缩放 · 右键平移";
+                ? "垂直于条纹画线 · Shift 限制方向 · F 放大选区"
+                : "框选完整线组 · 滚轮缩放 · F 放大选区";
     }
 
     String profileDirection() {
@@ -95,7 +95,7 @@ class LinePairMode extends Mode {
     private boolean useCtf() { return critBox.getSelectedIndex() == 0; }
     private double threshold() { return ((Number) thrSpin.getValue()).doubleValue() / 100.0; }
     private String thresholdText() {
-        return java.math.BigDecimal.valueOf(((Number)thrSpin.getValue()).doubleValue()).stripTrailingZeros().toPlainString() + "%";
+        return Exporter.percent(((Number)thrSpin.getValue()).doubleValue());
     }
     private String criterion() { return (useCtf() ? "CTF" : "对比度") + " ≥ " + thresholdText(); }
 
@@ -134,7 +134,7 @@ class LinePairMode extends Mode {
         EdgeMode.addRow(card, c, 2, "剖面工具", seg, null);
 
         widthSpin = new JSpinner(new SpinnerNumberModel(lineWidth, 1, Integer.MAX_VALUE, 1));
-        widthSpin.setToolTipText("沿线条方向平均的像素数。越宽噪声越小，但剖面线必须与线条垂直，且不能超出线条长度");
+        widthSpin.setToolTipText("垂直于剖面线的平均宽度。请在条纹范围内取样。");
         PendingInput.watch(widthSpin, "线宽", "像素");
         widthSpin.addChangeListener(e -> {
             lineWidth = ((Number) widthSpin.getValue()).intValue();
@@ -155,7 +155,7 @@ class LinePairMode extends Mode {
         sensBox.setSelectedIndex(app.prefs.getInt("lpSens", 1));
         sensBox.setFocusable(false);
         sensBox.setToolTipText("峰谷差门限为噪声标准差的 3 倍、4.5 倍或 7 倍");
-        sensBox.addActionListener(e -> { app.prefs.putInt("lpSens", sensBox.getSelectedIndex()); recompute(); });
+        sensBox.addActionListener(e -> { app.prefs.putInt("lpSens", sensBox.getSelectedIndex()); selections.clear(); recompute(); });
         EdgeMode.addRow(card, c, 4, "识别灵敏度", sensBox, null);
 
         JPanel crit = new JPanel(new BorderLayout(6, 0));
@@ -165,14 +165,15 @@ class LinePairMode extends Mode {
         critBox.setFocusable(false);
         critBox.setToolTipText("<html>CTF = 各组峰谷差 / 参照组峰谷差<br>对比度：(Imax−Imin)/(Imax+Imin)，受暗电流、散射影响</html>");
         thrSpin = new JSpinner(new SpinnerNumberModel(Math.max(1.0, Math.min(90.0, app.prefs.getDouble("lpThr", 10))), 1.0, 90.0, 1.0));
-        thrSpin.setEditor(new JSpinner.NumberEditor(thrSpin, "0.#"));
-        thrSpin.setToolTipText("选定指标达到此阈值即为达标");
+        thrSpin.setEditor(new JSpinner.NumberEditor(thrSpin, "0.################"));
+        thrSpin.setToolTipText("达到或超过阈值的线组判为达标");
         PendingInput.watch(thrSpin, "判定阈值", "%");
         critBox.addActionListener(e -> { app.prefs.putInt("lpCrit", critBox.getSelectedIndex()); reevaluate(); });
         thrSpin.addChangeListener(e -> { app.prefs.putDouble("lpThr", ((Number) thrSpin.getValue()).doubleValue()); reevaluate(); });
         crit.add(critBox, BorderLayout.WEST);
         crit.add(thrSpin, BorderLayout.CENTER);
-        EdgeMode.addRow(card, c, 5, "判定标准", crit, "%");
+        crit.add(Widgets.muted("%"), BorderLayout.EAST);
+        EdgeMode.addRow(card, c, 5, "判定标准", crit, null);
 
         specField = new JTextField();
         specField.putClientProperty("JTextField.placeholderText", "lp/mm，例如 1, 1.5, 2, 2.5");
@@ -199,9 +200,8 @@ class LinePairMode extends Mode {
         autoStraighten = new JCheckBox("自动摆正", app.prefs.getBoolean("lpAutoStraighten", true));
         autoStraighten.setOpaque(false);
         autoStraighten.setFocusable(false);
-        autoStraighten.setToolTipText("<html>打开图像时检测线对卡相对像素的倾斜角，把画面转正，方便画水平线或框选。<br>"
-                + "只旋转显示；剖面直接用原始像素沿条纹法线投影计算，不插值，所以不会让对比度变低。<br>"
-                + "也可以随时点图像上方的「摆正」按钮切换。</html>");
+        autoStraighten.setToolTipText("<html>打开时检测并校正线对卡的显示方向。<br>"
+                + "剖面使用原始像素。点击「摆正」切换视图。</html>");
         autoStraighten.addActionListener(e -> {
             app.prefs.putBoolean("lpAutoStraighten", autoStraighten.isSelected());
             if (autoStraighten.isSelected()) app.straightenNowIfWanted();
@@ -275,9 +275,12 @@ class LinePairMode extends Mode {
         groupList.setOpaque(false);
         groupList.setLayout(new BoxLayout(groupList, BoxLayout.Y_AXIS));
         card.add(groupList, BorderLayout.CENTER);
-        JButton redo = Widgets.button("重新自动识别", null);
-        redo.setToolTipText("丢弃手动分组和删除操作，重新识别");
-        redo.addActionListener(e -> recompute());
+        JButton redo = Widgets.button("重新识别", null);
+        redo.setToolTipText("重新识别线组，清除手动分组、删除和标称调整（可撤销）");
+        redo.addActionListener(e -> {
+            if (!edits.isEmpty()) selections.remember(selectionSnapshot());
+            recompute();
+        });
         card.add(redo, BorderLayout.SOUTH);
         return card;
     }
@@ -285,7 +288,7 @@ class LinePairMode extends Mode {
     private JComponent buildChartCard() {
         Widgets.Card card = new Widgets.Card(new BorderLayout(0, 8));
         card.setBorder(new EmptyBorder(10, 14, 12, 14));
-        JPanel head = new Widgets.ChartTools();
+        JPanel head = new Widgets.ToolRow();
         head.setOpaque(false);
         Widgets.Segmented seg = new Widgets.Segmented();
         tabProfile = seg.add("灰度剖面", true);
@@ -315,7 +318,15 @@ class LinePairMode extends Mode {
         card.add(head, BorderLayout.NORTH);
 
         tableModel = new GroupTableModel();
-        table = new JTable(tableModel);
+        table = new JTable(tableModel) {
+            @Override public String getToolTipText(java.awt.event.MouseEvent event) {
+                int row = rowAtPoint(event.getPoint()), col = columnAtPoint(event.getPoint());
+                if (row < 0 || col < 0) return null;
+                Object value = getValueAt(row, col);
+                if (col == 3) return "双击编辑标称频率，留空恢复自动匹配";
+                return value == null ? null : value.toString();
+            }
+        };
         table.setRowHeight(26);
         table.setFillsViewportHeight(true);
         table.setShowVerticalLines(false);
@@ -326,7 +337,8 @@ class LinePairMode extends Mode {
         int[] widths = {34, 84, 120, 96, 54, 86, 86, 80, 72, 72, 80, 280};
         for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         table.getColumnModel().getColumn(3).setCellEditor(new NominalEditor());
-        table.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
+        // Leave enough space for units and full values even in a narrow split view.
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         JScrollPane ts = new JScrollPane(table);
 
         chartBodyCards = new CardLayout();
@@ -352,7 +364,9 @@ class LinePairMode extends Mode {
     private boolean onViewer;
 
     private void setTool(int t) {
-        app.endCalibration(false);       // the viewer must hold this mode's selection again
+        app.endCalibration(false);
+        if (tool == t && onViewer) return;
+        selections.clear();
         if (onViewer) { if (tool == ImageViewer.TOOL_LINE) line = app.viewer.getLine(); else rect = app.viewer.getRoi(); }
         tool = t;
         app.prefs.putInt("lpTool", t);
@@ -369,6 +383,7 @@ class LinePairMode extends Mode {
         app.viewer.setLineWidth(lineWidth);
         app.viewer.setLine(line);
         app.viewer.setRoi(rect);
+        rect = app.viewer.getRoi();
         onViewer = true;
         widthSpin.setEnabled(tool == ImageViewer.TOOL_LINE);
         updateHint();
@@ -385,9 +400,32 @@ class LinePairMode extends Mode {
         onViewer = false;
     }
 
+    @Override Runnable selectionSnapshot() {
+        final Line2D.Double savedLine = line == null ? null : (Line2D.Double)line.clone();
+        final Rectangle savedRect = rect == null ? null : new Rectangle(rect);
+        final List<java.util.Map<String, Object>> annotations = new ArrayList<>(edits);
+        final double[] lock = refLock == null ? null : refLock.clone();
+        return () -> {
+            liveTimer.stop();
+            line = savedLine == null ? null : (Line2D.Double)savedLine.clone();
+            rect = savedRect == null ? null : new Rectangle(savedRect);
+            app.viewer.setLine(line);
+            app.viewer.setRoi(rect);
+            rect = app.viewer.getRoi();
+            edits.clear();
+            edits.addAll(annotations);
+            refLock = lock == null ? null : lock.clone();
+            String note = recomputeKeepingEdits();
+            if (note != null) app.setStatus(note);
+        };
+    }
+
     @Override void imageChanged() {
+        liveTimer.stop();
+        selections.clear();
         line = null; rect = null; result = null; error = null; estimatedPixelMm = Double.NaN; refLock = null;
         edits.clear();
+        unmatched.clear();
         pendingEdits = null;
         refreshAll();
     }
@@ -398,6 +436,7 @@ class LinePairMode extends Mode {
      */
     @Override void frameChanged() {
         if (app.restoring) return;
+        selections.clear();
         String note = recomputeKeepingEdits();
         if (note != null) app.setStatus(note);
     }
@@ -415,8 +454,8 @@ class LinePairMode extends Mode {
         int failed = keep.isEmpty() ? 0 : replay(keep);
         String note = null;
         refLock = lock;
-        if (lock != null && result != null && !resolveRefLock()) { refLock = null; note = "手动指定的 CTF 参照组在新的数据里找不到了，已改回自动选择"; }
-        if (failed > 0) note = (note == null ? "" : note + "；") + failed + " 处线对手动修改套不上新的分组，暂未应用（仍保留，分组对得上时会重新套用）";
+        if (lock != null && result != null && !resolveRefLock()) { refLock = null; note = "手动参照组不匹配，已改为自动选择"; }
+        if (failed > 0) note = (note == null ? "" : note + "；") + failed + " 处手动调整与当前分组不匹配，已保留待用";
         if (dropped != null) note = (note == null ? "" : note + "；") + dropped;
         if (!keep.isEmpty() || lock != null) reevaluate();
         return note;
@@ -440,7 +479,8 @@ class LinePairMode extends Mode {
     }
 
     /** the view was straightened or restored: carry the selection over so it stays on the same spot of the card */
-    void viewChanged(ViewTransform from, ViewTransform to) {
+    String viewChanged(ViewTransform from, ViewTransform to) {
+        selections.clear();
         // only while the viewer shows this mode's selection (not the edge ROI or a calibration line before activate())
         if (onViewer) { if (tool == ImageViewer.TOOL_LINE) line = app.viewer.getLine(); else rect = app.viewer.getRoi(); }
         if (from != null && to != null) {
@@ -454,9 +494,14 @@ class LinePairMode extends Mode {
                 rect = new Rectangle((int) Math.round(v.x - rect.width / 2.0), (int) Math.round(v.y - rect.height / 2.0), rect.width, rect.height);
             }
         }
+        Rectangle mapped = rect;
         if (app.activeMode() == this) activate();
-        String note = recomputeKeepingEdits();     // the same line seen straightened or not: the edits still apply
-        if (note != null) app.setStatus(note);
+        String note = recomputeKeepingEdits();
+        if (tool == ImageViewer.TOOL_RECT && mapped != null && !mapped.equals(rect)) {
+            String clipped = rect == null ? "选区在视图外，请重新框选" : "选区已裁至视图范围";
+            note = note == null ? clipped : clipped + " · " + note;
+        }
+        return note;
     }
 
     void importLine(Line2D l, int width) {
@@ -538,6 +583,7 @@ class LinePairMode extends Mode {
         cancelNominalEdit();                 // the groups are detected again: a value typed for one of them has no group
         result = null; error = null;
         edits.clear();
+        unmatched.clear();
         if (app.img != null) {
             try {
                 ViewTransform vt = app.lpViewTransform();
@@ -556,7 +602,7 @@ class LinePairMode extends Mode {
             } catch (java.util.concurrent.CancellationException ex) {
                 error="已取消计算，请重新选择剖面";
             } catch (RuntimeException ex) {
-                error = "计算出错：" + ex;
+                error = ex instanceof IllegalArgumentException ? ex.getMessage() : "剖面计算失败，请检查选区和线宽";
             }
         }
         if (result != null && refLock != null && !resolveRefLock()) {
@@ -615,10 +661,12 @@ class LinePairMode extends Mode {
                 double across = resstudio.core.PixelPitch.acrossBars(1, app.imageAspect(), p.ix1 - p.ix0, p.iy1 - p.iy0);
                 scale = LinePairAnalyzer.pixelEstimate(result,spec,across);
                 estimatedPixelMm = scale.pitch / across;
-                  if (estimatedPixelMm > 100 || estimatedPixelMm <= 0) {
-                      estimatedPixelMm = Double.NaN;
-                      scale.note = "反推的像素尺寸超出软件可设范围，请核对线组单位和标称频率";
-                  }
+                // An unavailable estimate (NaN) already carries the reason, e.g. conflicting labels.
+                if (!Double.isNaN(estimatedPixelMm) &&
+                        (!MainFrame.validPixelUm(estimatedPixelMm * 1000) || estimatedPixelMm <= 0)) {
+                    estimatedPixelMm = Double.NaN;
+                    scale.note = "反推的像素尺寸超出软件可设范围，请核对线组单位和标称频率";
+                }
             }
             LinePairAnalyzer.evaluate(result, px, useCtf(), threshold());
             if (scale != null && scale.note != null) result.evalWarnings.add(scale.note);
@@ -633,9 +681,8 @@ class LinePairMode extends Mode {
 
     // ------------------------------------------------------------------ the card's nominal values (the whole list)
 
-    private static final String SPEC_TIP = "<html>填入线对卡上标注的各组线对数（lp/mm），用逗号、顿号、分号或空格分隔，全角数字也可以；改完按回车采用。<br>"
-            + "程序会按顺序把识别到的组对齐到标称值；像素尺寸未知时还可以据此反推像素尺寸。<br>"
-            + "每一项都要是正数；有一项不能识别，整份列表就不采用（框标红，仍按正在使用的列表计算）。</html>";
+    private static final String SPEC_TIP = "<html>按顺序输入标称频率（lp/mm），用逗号、顿号、分号或空格分隔。<br>"
+            + "按 Enter 匹配线组。各项须为正数。未标定时可据此估算像素尺寸。</html>";
 
     /**
      * The card values in use: the text they come from and what it holds. Typed text is a list being edited, as in
@@ -694,7 +741,7 @@ class LinePairMode extends Mode {
     /** Enter: applies the list; text that cannot be applied stays, with the full explanation in the status line */
     private void specEnter() {
         if (commitSpec()) return;
-        app.setStatus(specPendingProblem() + "，没有采用：仍按" + specInUseText() + "计算。改正后按回车采用，或按 Esc 撤销这次输入");
+        app.setStatus(specPendingProblem() + "。仍按" + specInUseText() + "计算。按 Esc 撤销输入。");
         UIManager.getLookAndFeel().provideErrorFeedback(specField);
     }
 
@@ -754,10 +801,10 @@ class LinePairMode extends Mode {
      */
     boolean checkSpec(String action) {
         if (!specInvalid()) return true;
-        String msg = specPendingProblem() + "。这份列表不能采用：请改正后再" + action + "，或按 Esc 撤销这次输入（恢复为" + specInUseText() + "）。";
+        String msg = specPendingProblem() + "。请修正后再" + action + "，或按 Esc 恢复为" + specInUseText() + "。";
         app.setStatus(msg);
         JOptionPane.showMessageDialog(app, "<html><div style='width:380px'>" + PendingInput.esc(msg) + "</div></html>",
-                "输入的数值无法应用", JOptionPane.WARNING_MESSAGE);
+                "输入无效", JOptionPane.WARNING_MESSAGE);
         specField.requestFocusInWindow();
         LinePairAnalyzer.Spec s = LinePairAnalyzer.readSpec(specField.getText());
         if (!s.problemSpans.isEmpty()) specField.select(s.problemSpans.get(0)[0], s.problemSpans.get(0)[1]);
@@ -807,7 +854,8 @@ class LinePairMode extends Mode {
         double px = px();
         double conv = px > 0 ? px : 1;
         Group g = LinePairAnalyzer.groupInRange(result, a / conv, b / conv);
-        if (g == null) { app.setStatus("所选区间里找不到足够的峰和谷（至少需要两峰一谷或两谷一峰）" + dropNote); return; }
+        if (g == null) { app.setStatus("峰谷不足。请至少选中两峰一谷或两谷一峰" + dropNote); return; }
+        selections.remember(selectionSnapshot());
         edits.add(edit("add", a / conv, b / conv, Double.NaN));
         // the new group may replace the locked reference: the lock moves to it when it is the same spot of the card
         // (as when a project replays this edit), otherwise the reference goes back to the automatic choice
@@ -822,6 +870,7 @@ class LinePairMode extends Mode {
         String dropped = settleNominalEdit();   // the rows move: a value being typed belongs to the group it was typed for
         if (dropped != null) app.setStatus(dropped);
         if (!result.groups.contains(g)) return;
+        selections.remember(selectionSnapshot());
         edits.add(edit("delete", g.centre(), g.freqCyc, Double.NaN));
         result.groups.remove(g);
         if (g.refLocked) refLock = null;
@@ -836,6 +885,10 @@ class LinePairMode extends Mode {
      * (identified by centre and measured frequency). A project replays them after computing the same profile again.
      */
     private final List<java.util.Map<String, Object>> edits = new ArrayList<java.util.Map<String, Object>>();
+
+    // Failed matches still carry settings that can become applicable at a different width.
+    private final java.util.Set<java.util.Map<String, Object>> unmatched =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private static java.util.Map<String, Object> edit(String op, double a, double b, double value) {
         java.util.Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
@@ -910,8 +963,9 @@ class LinePairMode extends Mode {
                     ok = true;
                 }
             } else { failed++; continue; }               // not an edit this version knows
-            if (!ok) failed++;
-            edits.add(edit(op, a, b, "nominal".equals(op) ? v : Double.NaN));
+            java.util.Map<String, Object> entry = edit(op, a, b, "nominal".equals(op) ? v : Double.NaN);
+            if (!ok) { failed++; unmatched.add(entry); }
+            edits.add(entry);
         }
         return failed;
     }
@@ -919,6 +973,7 @@ class LinePairMode extends Mode {
     /** makes g the CTF reference (or, if it already is the chosen one, goes back to the automatic choice) */
     private void toggleReference(Group g) {
         if (result == null) return;
+        selections.remember(selectionSnapshot());
         boolean was = g.refLocked;
         for (Group o : result.groups) o.refLocked = false;
         if (was) { refLock = null; app.setStatus("已恢复自动选择 CTF 参照组（最低频的可信组）"); }
@@ -937,11 +992,10 @@ class LinePairMode extends Mode {
 
     private String fmtFreq(double f) {
         if (Double.isNaN(f)) return "—";
-        if (result != null && result.lpUnits) return String.format(Locale.US, f >= 10 ? "%.1f" : "%.2f", f);
-        return String.format(Locale.US, "%.3f", f);
+        return resstudio.core.Numbers.decimal(f, result != null && result.lpUnits ? (f >= 10 ? 1 : 2) : 3);
     }
 
-    private static String fmt(double v, int d) { return Double.isNaN(v) ? "—" : String.format(Locale.US, "%." + d + "f", v); }
+    private static String fmt(double v, int d) { return Double.isNaN(v) ? "—" : resstudio.core.Numbers.decimal(v, d); }
 
     private String fmtGray(double v) {
         if (Double.isNaN(v)) return "—";
@@ -958,25 +1012,33 @@ class LinePairMode extends Mode {
         app.viewer.repaint();
     }
 
+    private String limitCaption() {
+        if (result == null || Double.isNaN(result.limit)) return "分辨率判定";
+        if (result.limitIsRange) return "分辨率区间";
+        if (result.limitType == LinePairAnalyzer.LIMIT_BETWEEN) return "阈值交点";
+        if (result.limitType == LinePairAnalyzer.LIMIT_ESTIMATE_NEXT) return "估计交点";
+        return "分辨率下限";
+    }
+
     private void refreshResults() {
         updateHistory();
         warnBox.removeAll();
         critLabel.setText(criterion());
-        tLimit.setCaption("极限分辨率");
+        tLimit.setCaption(limitCaption());
         if (result != null && !result.groups.isEmpty()) {
             String u = unit();
             String sub;
             String ratio = result.gapRatioText();
             switch (result.limitType) {
-                case LinePairAnalyzer.LIMIT_BETWEEN: sub = result.limitIsRange ? "区间：两组相差 " + ratio + " 倍" : "相邻组线性插值"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_UNKNOWN: sub = "下限：更高频的组对比度无法计算"; break;
-                case LinePairAnalyzer.LIMIT_LOWER: sub = "下限：更高频的组未能识别"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_NOT_COVERED: sub = "下限 · 剖面覆盖不足"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_NYQUIST: sub = "下限：下一组接近奈奎斯特"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_MODULATED: sub = "下限：下一组处仍有峰谷"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_ONE_GROUP: sub = "下限 · 下一组位置未知"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_NOISE: sub = "下限 · 噪声过高"; break;
-                case LinePairAnalyzer.LIMIT_ESTIMATE_NEXT: sub = (result.limitIsRange ? "区间：" : "估计：") + fmtFreq(result.nextNominal) + " 组未分辨"; break;
+                case LinePairAnalyzer.LIMIT_BETWEEN: sub = result.limitIsRange ? "相邻组频率比 " + ratio : "相邻组线性插值"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_UNKNOWN: sub = "高频组对比度不可用"; break;
+                case LinePairAnalyzer.LIMIT_LOWER: sub = "未识别更高频组"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NOT_COVERED: sub = "剖面覆盖不足"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NYQUIST: sub = "下一组接近奈奎斯特"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_MODULATED: sub = "下一组仍有峰谷"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_ONE_GROUP: sub = "下一组位置未知"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NOISE: sub = "噪声过高"; break;
+                case LinePairAnalyzer.LIMIT_ESTIMATE_NEXT: sub = fmtFreq(result.nextNominal) + " 组未分辨"; break;
                 default: sub = "无达标组";
             }
             tLimit.set(Double.isNaN(result.limit) ? "—" : result.limitDisplay(), Double.isNaN(result.limit) ? "" : u, sub);
@@ -993,8 +1055,9 @@ class LinePairMode extends Mode {
             String advice = "";
             switch (result.limitType) {
                 case LinePairAnalyzer.LIMIT_ESTIMATE_NEXT:
-                    advice = "区间 " + fmtFreq(result.limitLow) + "–" + nx + "。请核对下一组位置"
-                            + (result.limitIsRange ? "，组距过大，仅报区间。" : "，估计假设该组" + (useCtf() ? " CTF" : "对比度") + " ≈ 0。");
+                    advice = "区间 " + fmtFreq(result.limitLow) + "–" + nx
+                            + (result.limitIsRange ? "。组距过大，仅报区间。" : "。假设下一组" + (useCtf() ? " CTF" : "对比度") + " ≈ 0。")
+                            + "请核对下一组位置。";
                     break;
                 case LinePairAnalyzer.LIMIT_BETWEEN:
                     if (result.limitIsRange) advice = "相邻组频率比 " + ratio + " 超过 " + LinePairAnalyzer.DENSE_RATIO + "，仅报区间。";
@@ -1011,7 +1074,7 @@ class LinePairMode extends Mode {
             if (!detail.isEmpty()) warnBox.add(MainFrame.details("判定依据", detail));
             Profile pr = result.profile;
             if (pr.viewAngleDeg != 0)
-                warnBox.add(MainFrame.info(String.format(Locale.US, "画面已摆正 %.2f°。剖面直接取原始像素、沿条纹法线投影计算，没有插值（采样间隔 %s 像素）",
+                warnBox.add(MainFrame.info(String.format(Locale.US, "显示旋转 %.2f°。沿条纹法线投影原始像素，采样间隔 %s 像素，无插值。",
                         Math.abs(pr.viewAngleDeg), pr.binPx < 1 ? "0.5" : "1")));
             if (app.nonSquare() && result.lpUnits)
                 warnBox.add(MainFrame.info(String.format(Locale.US, "非方形像素（宽 %s × 高 %s µm）：剖面上每个像素对应垂直于条纹方向的 %s µm，频率按这个间距换算%s",
@@ -1029,7 +1092,7 @@ class LinePairMode extends Mode {
             resultCards.show(resultBody, "result");
         } else if (error != null || (result != null && result.groups.isEmpty())) {
             errPanel.removeAll();
-            String msg = error != null ? error : result.warnings.isEmpty() ? "没有识别到线对组" : result.warnings.get(0);
+            String msg = error != null ? error : result.warnings.isEmpty() ? "未识别到线组" : result.warnings.get(0);
             errPanel.add(MainFrame.note(msg, true), BorderLayout.NORTH);
             resultCards.show(resultBody, "error");
         } else {
@@ -1070,7 +1133,8 @@ class LinePairMode extends Mode {
     private void refreshGroups() {
         groupList.removeAll();
         int n = result == null ? 0 : result.groups.size();
-        groupCount.setText(n == 0 ? "" : n + " 组");
+        String indicator = useCtf() ? "CTF" : "对比度";
+        groupCount.setText(n == 0 ? "" : n + " 组  ·  " + unit() + "  ·  " + indicator);
         if (n == 0) {
             groupList.add(Widgets.muted("<html><div style='line-height:1.5'>可在灰度剖面图中拖选并添加线组。</div></html>"));
         } else {
@@ -1086,25 +1150,36 @@ class LinePairMode extends Mode {
                 JLabel idx = Widgets.muted("#" + (i + 1));
                 left.add(idx);
                 row.add(left, BorderLayout.WEST);
-                String freq = fmtFreq(g.freq) + " " + unit();
-                if (!Double.isNaN(g.nominalLpMm) && result.lpUnits) freq += "（标称）";
-                JLabel name = new JLabel(freq + (g.manual ? " · 手动" : "") + (g.aliasSuspect ? " · 疑似混叠" : g.misfit ? " · 疑似误识别" : ""));
+                boolean nominal = !Double.isNaN(g.nominalLpMm) && result.lpUnits;
+                String basis = nominal ? "标称" : "实测";
+                String state = g.excluded() ? "已排除" : g.manual ? "手动" : basis;
+                JLabel name = new JLabel(fmtFreq(g.freq) + "  " + state);
                 if (g.excluded()) name.setForeground(Theme.warnFg());
-                name.setToolTipText("<html>实测 " + fmtFreq(g.freqCyc / (result.lpUnits ? px() : 1)) + " " + unit() + "，" + g.lines + " 条线"
-                        + String.format(Locale.US, "，峰谷差 = 噪声的 %.1f 倍", g.snr)
-                        + "<br>峰值 " + fmtGray(g.meanMax) + "，谷值 " + fmtGray(g.meanMin) + (g.noteText().isEmpty() ? "" : "<br>" + g.noteText()) + "</html>");
+                double level = useCtf() ? g.ctf : g.contrast;
+                String decision = g.excluded() ? "已排除" : !Double.isFinite(level) ? "无法判定"
+                        : level >= threshold() ? "达标" : "未达标";
+                String value = Double.isFinite(level) ? fmt(level * 100, 2) + "%" : "—";
+                String tip = "<html>" + basis + "频率 " + fmtFreq(g.freq) + " " + unit()
+                        + (nominal ? " · 实测 " + fmtFreq(g.freqCyc / px()) + " " + unit() : "")
+                        + "<br>" + indicator + " " + value + " · " + decision + "（" + criterion() + "）"
+                        + "<br>" + g.lines + " 条线 · 峰值 " + fmtGray(g.meanMax) + " · 谷值 " + fmtGray(g.meanMin)
+                        + (Double.isFinite(g.snr) ? String.format(Locale.US, "<br>峰谷差为噪声的 %.1f 倍", g.snr) : "")
+                        + (g.noteText().isEmpty() ? "" : "<br>" + MainFrame.esc(g.noteText())) + "</html>";
+                name.setToolTipText(tip);
                 row.add(name, BorderLayout.CENTER);
                 JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
                 right.setOpaque(false);
-                JLabel val = Widgets.muted((useCtf() ? "CTF " + fmt(g.ctf * 100, 0) : "对比度 " + fmt(g.contrast * 100, 0)) + "%");
+                JLabel val = Widgets.muted(value);
+                val.setToolTipText(tip);
+                val.getAccessibleContext().setAccessibleDescription(indicator + " " + value + " · " + decision);
                 right.add(val);
-                Widgets.FlatButton pin = Widgets.toolButton("pin", g.refLocked ? "取消手动指定，恢复自动选择 CTF 参照组"
-                        : "设为 CTF 参照组：其他组的 CTF = 各自峰谷差 ÷ 这一组的峰谷差（默认自动取最低频的可信组）", 24);
+                Widgets.FlatButton pin = Widgets.toolButton("pin", g.refLocked ? "恢复自动选择 CTF 参照组"
+                        : "设为 CTF 参照组（默认取最低频的有效组）", 24);
                 pin.setMargin(new Insets(2, 2, 2, 2));
                 pin.setActive(g.refLocked);
                 pin.addActionListener(e -> toggleReference(g));
                 right.add(pin);
-                JButton del = Widgets.toolButton("close", "删除这一组", 24);
+                JButton del = Widgets.toolButton("close", "删除线组", 24);
                 del.setMargin(new Insets(2, 2, 2, 2));
                 del.addActionListener(e -> deleteGroup(g));
                 right.add(del);
@@ -1221,7 +1296,7 @@ class LinePairMode extends Mode {
         if (xmax <= 0) xmax = Double.isNaN(nyq) ? 1 : nyq;
         double xr = xmax * 1.15;
         if (!Double.isNaN(nyq) && nyq < 2.2 * xmax) xr = Math.max(xr, nyq * 1.04);
-        if (!Double.isNaN(nyq)) ch.addMarker(new ChartPanel.Marker(nyq, "奈奎斯特 " + String.format(Locale.US, "%.2f", nyq)));
+        if (!Double.isNaN(nyq)) ch.addMarker(new ChartPanel.Marker(nyq, "奈奎斯特 " + resstudio.core.Numbers.decimal(nyq, 2)));
         ch.addHRef(new ChartPanel.HRef(threshold(), "阈值 " + thresholdText(), true));
         ch.setRange(0, xr, 0, Math.min(ymax, 2.0));
         ch.setEmptyText("暂无线组数据");
@@ -1255,25 +1330,38 @@ class LinePairMode extends Mode {
             g.setColor(c);
             g.setStroke(new BasicStroke(1.4f));
             g.draw(band);
-            // label on the outside of the band
+            i++;
+            // The bands remain visible even when a narrow view has no room for all labels.
             String s = fmtFreq(gr.freq);
+            if (s.contains(".")) s = s.replaceFirst("0+$", "").replaceFirst("\\.$", "");
             int tw = fm.stringWidth(s) + 8, th = fm.getHeight();
-            double cx = 0, cy = 0;
-            for (int row = 0; row < 4; row++) {
-                double off = half + 12 + row * (th + 3);
-                cx = (ax + bx) / 2 - n[0] * off; cy = (ay + by) / 2 - n[1] * off;
-                Rectangle2D r = new Rectangle2D.Double(cx - tw / 2.0 - 1, cy - th / 2.0, tw + 2, th);
-                boolean hit = false;
-                for (Rectangle2D q : placed) if (q.intersects(r)) { hit = true; break; }
-                if (!hit) { placed.add(r); break; }
-            }
+            Rectangle2D label = placeLabel(placed, (ax+bx)/2, (ay+by)/2, n, half, tw, th, v.getWidth(), v.getHeight());
+            if (label == null) continue;
+            double cx = label.getCenterX(), cy = label.getCenterY();
             RoundRectangle2D box = new RoundRectangle2D.Double(cx - tw / 2.0, cy - th / 2.0, tw, th, 6, 6);
             g.setColor(new Color(20, 22, 26, 200));
             g.fill(box);
             g.setColor(Color.WHITE);
             g.drawString(s, (float) (cx - tw / 2.0 + 4), (float) (cy - th / 2.0 + fm.getAscent()));
-            i++;
         }
+    }
+
+    /** Use at most two staggered rows. Never draw a final overlapping or clipped fallback label. */
+    static Rectangle2D placeLabel(List<Rectangle2D> placed, double x, double y, double[] normal, double half,
+                                  int tw, int th, int width, int height) {
+        double nx = normal[0], ny = normal[1];
+        if (ny < 0 || ny == 0 && nx < 0) { nx = -nx; ny = -ny; }
+        double distance = Math.abs(nx)*tw/2 + Math.abs(ny)*th/2;
+        for (int row=0; row<2; row++) {
+            double off=half+5+distance+row*(2*distance+4);
+            double cx=x-nx*off, cy=y-ny*off;
+            Rectangle2D r = new Rectangle2D.Double(cx-tw/2.0-2, cy-th/2.0-1, tw+4, th+2);
+            if (r.getMinX()<1 || r.getMaxX()>width-1 || r.getMinY()<1 || r.getMaxY()>height-1) continue;
+            boolean hit = false;
+            for (Rectangle2D q : placed) if (q.intersects(r)) { hit = true; break; }
+            if (!hit) { placed.add(r); return r; }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ export
@@ -1379,7 +1467,9 @@ class LinePairMode extends Mode {
                 case 0: return r + 1;
                 case 1: return fmt(g.startPos, 0) + "–" + fmt(g.endPos, 0);
                 case 2: return result.lpUnits ? fmt(g.freqCyc / px, 3) + " lp/mm" : fmt(g.freqCyc, 4) + " c/p";
-                case 3: return Double.isNaN(g.nominalLpMm) ? "" : (g.nominalByUser ? "" : "≈ ") + fmt(g.nominalLpMm, g.nominalLpMm >= 10 ? 1 : 2);
+                case 3: return Double.isNaN(g.nominalLpMm) ? "" : g.nominalByUser
+                        ? java.math.BigDecimal.valueOf(g.nominalLpMm).stripTrailingZeros().toPlainString()
+                        : "≈ " + fmt(g.nominalLpMm, g.nominalLpMm >= 10 ? 1 : 2);
                 case 4: return g.lines;
                 case 5: return fmtGray(g.meanMax);
                 case 6: return fmtGray(g.meanMin);
@@ -1403,6 +1493,7 @@ class LinePairMode extends Mode {
             }
             // the newest edit of a group replaces older values and deletions of it (also those recorded at another
             // width that do not fit now): labelling a group that was deleted at another width keeps it
+            selections.remember(selectionSnapshot());
             final Group target = g;
             edits.removeIf(e -> ("nominal".equals(e.get("op")) || "delete".equals(e.get("op"))) && editOf(e, target));
             edits.add(edit("nominal", g.centre(), g.freqCyc, g.nominalByUser ? g.nominalLpMm : Double.NaN));
@@ -1448,7 +1539,7 @@ class LinePairMode extends Mode {
             tf.putClientProperty("JComponent.outline", p != null ? "error" : null);
             Color fg = p != null ? Theme.errFg() : pending ? Theme.accent() : UIManager.getColor("TextField.foreground");
             if (fg != null) tf.setForeground(fg);
-            tf.setToolTipText(p != null ? "<html><b>" + PendingInput.esc("「" + resstudio.core.Numbers.shorten(text()) + "」" + p) + "，不能应用</b>：改正后按回车应用，或按 Esc 撤销</html>"
+            tf.setToolTipText(p != null ? "<html><b>" + PendingInput.esc("「" + resstudio.core.Numbers.shorten(text()) + "」" + p) + "</b>。请修正后按 Enter，或按 Esc 撤销。</html>"
                     : pending ? "<html><b>" + PendingInput.PENDING_TIP.replace("（", "</b>（") + "</html>" : null);
         }
 
@@ -1463,7 +1554,7 @@ class LinePairMode extends Mode {
             String p = changed() ? problem() : null;
             if (p != null) {                            // stays in the cell with the text, as a spinner keeps text it cannot apply
                 mark();
-                app.setStatus("「" + nominalName() + "」里输入的「" + resstudio.core.Numbers.shorten(text()) + "」" + p + "，不能应用：改正后按回车应用，或按 Esc 撤销");
+                app.setStatus(nominalName() + "「" + resstudio.core.Numbers.shorten(text()) + "」" + p + "。请修正后按 Enter，或按 Esc 撤销。");
                 UIManager.getLookAndFeel().provideErrorFeedback(tf);
                 return false;
             }
@@ -1494,7 +1585,7 @@ class LinePairMode extends Mode {
         if (!ne.changed()) { ne.cancelCellEditing(); return null; }
         String p = ne.problem();
         if (p == null) { ne.stopCellEditing(); return null; }
-        String note = "「" + nominalName() + "」里输入的「" + resstudio.core.Numbers.shorten(ne.text()) + "」" + p + "，没有应用";
+        String note = nominalName() + "「" + resstudio.core.Numbers.shorten(ne.text()) + "」" + p + "，未应用";
         ne.cancelCellEditing();
         return note;
     }
@@ -1524,12 +1615,12 @@ class LinePairMode extends Mode {
         NominalEditor ne = nominalEditor();
         if (ne == null || !ne.changed() || ne.problem() == null) return true;
         int row = table.getEditingRow();
-        String msg = "「" + nominalName() + "」里输入的「" + resstudio.core.Numbers.shorten(ne.text()) + "」" + ne.problem() + "，不能应用。请改正后再" + action + "，或按 Esc 撤销这次输入。";
+        String msg = nominalName() + "「" + resstudio.core.Numbers.shorten(ne.text()) + "」" + ne.problem() + "。请修正后再" + action + "，或按 Esc 撤销。";
         app.setStatus(msg);
         selectTab(2);
         table.scrollRectToVisible(table.getCellRect(row, 3, true));
         JOptionPane.showMessageDialog(app, "<html><div style='width:380px'>" + PendingInput.esc(msg) + "</div></html>",
-                "输入的数值无法应用", JOptionPane.WARNING_MESSAGE);
+                "输入无效", JOptionPane.WARNING_MESSAGE);
         ne.tf.requestFocusInWindow();
         ne.tf.selectAll();
         return false;
@@ -1577,9 +1668,14 @@ class LinePairMode extends Mode {
             // the groups the edits lead to, not their history: a value typed and cleared again is no change
             List<Object> gs = new ArrayList<Object>();
             if (result != null) for (Group g : result.groups)
-                gs.add(String.format(Locale.US, "%.4f|%.4f|%s|%b|%b|%b", g.startPos, g.endPos, Double.isNaN(g.nominalLpMm) ? "-" : String.format(Locale.US, "%.6g", g.nominalLpMm),
+                gs.add(String.format(Locale.US, "%.4f|%.4f|%s|%b|%b|%b", g.startPos, g.endPos, Double.isNaN(g.nominalLpMm) ? "-" : Double.toString(g.nominalLpMm),
                         g.nominalByUser, g.manual, g.refLocked));
             m.put("groups", gs);
+            if (!unmatched.isEmpty()) {
+                List<Object> deferred = new ArrayList<>();
+                for (java.util.Map<String,Object> e : edits) if (unmatched.contains(e)) deferred.add(e);
+                if (!deferred.isEmpty()) m.put("unmatched", deferred);
+            }
             return m;
         }
         m.put("edits", new ArrayList<Object>(edits));   // also those that do not fit the current groups (see replay)
@@ -1636,7 +1732,9 @@ class LinePairMode extends Mode {
         refLock = withImage && finite(rl, 3) && rl[2] > 0 ? rl : null;
         pendingEdits = withImage ? resstudio.io.Json.list(m, "edits") : null;
         result = null; error = null; estimatedPixelMm = Double.NaN;
-        if (onViewer) activate();
+        // MainFrame installs the restored, possibly rotated canvas before activating this mode.
+        // Until then, neither read nor clamp the selection against the previous canvas.
+        onViewer = false;
         refreshAll();
     }
 

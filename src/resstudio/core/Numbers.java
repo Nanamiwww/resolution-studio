@@ -8,6 +8,13 @@ package resstudio.core;
 public final class Numbers {
     private Numbers() {}
 
+    /** Fixed decimals at normal scales. A small nonzero reading must not be reported as zero. */
+    public static String decimal(double v, int places) {
+        if (places > 0 && v != 0 && Math.abs(v) < Math.pow(10, -places))
+            return java.math.BigDecimal.valueOf(v).round(new java.math.MathContext(4)).stripTrailingZeros().toString();
+        return String.format(java.util.Locale.ROOT, "%." + places + "f", v);
+    }
+
     /** a plain decimal number (folded text): digits with an optional point and sign */
     public static final String DECIMAL = "[+-]?(\\d+\\.?\\d*|\\.\\d+)";
 

@@ -22,10 +22,16 @@ We used Resolution Studio (version [version], Nanamiwww) to analyze [target and 
 - 记录每帧选区数、独立采集次数、汇总方式、质量提示和排除条件。同一帧多个选区不能计作多次曝光。Report ROI counts, independent acquisitions, aggregation, warnings and exclusions. Multiple ROIs in one frame share a single exposure.
 - 保留原图、项目文件、CSV 和图表。Preserve the source images, project, CSV data and plots.
 
+## 方法与适用范围 / Method references
+
+- **刃边 MTF**　用倾斜刃边估计预采样响应时，应同时报告像素间距与采样限制。参见[数字放射成像中的刃边法](https://pubmed.ncbi.nlm.nih.gov/14528954/)。若输入是经过 [sRGB 编码](https://www.w3.org/TR/2026/CRD-css-color-4-20260326/#predefined-sRGB-linear)的图像，请说明是否转换为线性值。
+- **线对 CTF**　若列出换算 MTF，写明参照组、可用频率范围及高次谐波的处理方式。方波与正弦响应的关系见 [Coltman（1954）](https://opg.optica.org/josa/abstract.cfm?uri=josa-44-6-468)。[手册第 15 节](manual.md#ctf)说明了有限线组和参照组衰减的影响。
+- **参考标准**　[ISO 12233:2024](https://www.iso.org/standard/88626.html)涉及数字相机的分辨率与空间频率响应。[IEC 62220-1-1:2015](https://webstore.iec.ch/en/publication/21937)涉及普通放射摄影探测器的量子探测效率。软件未作标准符合性验证。
+
 ## 引用 / Citation
 
 在 GitHub 仓库侧栏选择 **Cite this repository**，导出 APA 或 BibTeX 后核对实际版本。For an older release, use the tag and date of the version you ran.
 
-Nanamiwww. (2026). *Resolution Studio* (Version 1.7.0) [Computer software]. GitHub. [v1.7.0](https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.7.0)
+Nanamiwww. (2026). *Resolution Studio* (Version 1.8.0) [Computer software]. GitHub. [v1.8.0](https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.8.0)
 
 [引用元数据 / Citation metadata](../CITATION.cff) · [示例参数 / Example parameters](../samples/README.md)

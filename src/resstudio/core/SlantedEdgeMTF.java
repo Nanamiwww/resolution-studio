@@ -122,8 +122,8 @@ public final class SlantedEdgeMTF {
         // the ESF is projected onto the true edge normal, so a large tilt does not distort the frequency axis; it only
         // changes the direction that is measured, which turning the image cannot change back
         if (absDeg > 10.0)
-            r.warnings.add(String.format("刃边倾斜角 %.1f° 偏大（建议 2°~5°，IEC 62220-1 推荐约 1.5°~3°）：测到的是沿刃边法线方向的 MTF。"
-                    + "模糊各向同性时与水平 / 垂直方向相差在 1%% 以内；行、列方向模糊不同的探测器会有差别。旋转图像也改变不了测量方向", absDeg));
+            r.warnings.add(String.format("刃边倾角 %.1f° 偏大。测量方向为刃边法线，可能偏离水平或垂直方向。"
+                    + "建议调整至 2°～5° 后重拍。旋转图像无法改变测量方向。", absDeg));
 
         // ---- use a whole number of phase cycles so every sub-pixel bin is sampled evenly
         double shift = h * Math.abs(b);
@@ -199,21 +199,21 @@ public final class SlantedEdgeMTF {
         r.phaseRepeat = r.edgeShiftPx >= 0.5 ? phaseGroups(a, b, y0, y1, validPhase) : 0;
         // sub-pixel phases: one message, by how bad it is and what causes it
         boolean angleCause = absDeg < 2.0, shortShift = !(r.edgeShiftPx >= 0.5);
-        String cause = angleCause ? String.format("刃边倾斜角只有 %.2f°", absDeg) : "沿刃边方向的选区太短";
+        String cause = angleCause ? String.format("刃边倾角 %.2f° 偏小", absDeg) : "沿刃边方向的选区太短";
         if (shortShift)
-            r.warnings.add(String.format("%s，刃边在选区内只横移了 %.2f 像素，亚像素采样严重不足，MTF 不可靠。", cause, r.edgeShiftPx)
-                    + (angleCause ? "最好把刃边转 2°~5° 重新拍摄" + ROTATION_HINT : "请沿刃边方向把选区拉长"));
+            r.warnings.add(String.format("%s，横移仅 %.2f px。亚像素采样严重不足，MTF 不可靠。", cause, r.edgeShiftPx)
+                    + (angleCause ? "建议将刃边倾斜 2°～5° 后重拍" + ROTATION_HINT : "请沿刃边方向拉长选区"));
         else if (r.clusteredPhases())
-            r.warnings.add(String.format("刃边倾角 %.2f° 接近一个“整齐”的斜率，各行只重复 %d 种亚像素位置，过采样的 ESF 有系统误差，"
-                    + "MTF 可能偏差几个百分点甚至更多。最好把刃边转动一点重新拍摄（避开 14°、18.4°、26.6°、33.7°、45° 这类角度，2°~5° 最稳妥）",
+            r.warnings.add(String.format("刃边倾角 %.2f°，各行仅覆盖 %d 种亚像素位置。"
+                    + "ESF 采样不均，MTF 可能存在系统偏差。建议调整至 2°～5° 后重拍",
                     absDeg, r.phaseRepeat) + ROTATION_HINT);
         else if (r.veryFewPhases())
             r.warnings.add(String.format("有 %.0f%% 的亚像素区间没有采样点，过采样的 ESF 不可靠", r.emptyBinFraction * 100));
         else if (r.sparsePhases())
-            r.warnings.add(String.format("%s，刃边在选区内只横移了 %.2f 像素，有 %.0f%% 的亚像素区间靠插值补齐，MTF 可能略有偏差；", cause, r.edgeShiftPx, r.emptyBinFraction * 100)
-                    + (angleCause ? "更稳妥的做法是让刃边倾斜 2°~5°，或把选区沿刃边方向拉长" : "可以沿刃边方向把选区拉长"));
+            r.warnings.add(String.format("%s，横移 %.2f px。%.0f%% 的亚像素区间由插值补齐，MTF 可能有偏差。", cause, r.edgeShiftPx, r.emptyBinFraction * 100)
+                    + (angleCause ? "请将刃边倾斜 2°～5° 后重拍，或沿刃边方向拉长选区" : "请沿刃边方向拉长选区"));
         else if (absDeg < 1.0)
-            r.warnings.add(String.format("刃边倾斜角只有 %.2f°，好在选区够长，亚像素采样仍然够用；更稳妥的做法是让刃边倾斜 2°~5°", absDeg));
+            r.warnings.add(String.format("刃边倾角 %.2f° 偏小，当前选区的亚像素采样仍充分。建议倾角为 2°～5°", absDeg));
         progress.step(42,"构建线扩展函数");
         r.esfX = ex; r.esf = esf;
 
@@ -314,7 +314,7 @@ public final class SlantedEdgeMTF {
     // ------------------------------------------------------------------ helpers
 
     /** appended to the sub-pixel warnings; EdgeMode removes it again while the rotation option is on */
-    public static final String ROTATION_HINT = "；无法重拍时，可在「测量参数」里开启实验性的「旋转计算」作粗略参考";
+    public static final String ROTATION_HINT = "。无法重拍时可试用「旋转计算」（实验），结果仅供参考";
 
     /**
      * how many groups the sub-pixel phases of the rows y0..y1 fall into, when they bunch (gaps over 0.11 pixel between

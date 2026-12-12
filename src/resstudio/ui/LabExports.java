@@ -57,15 +57,20 @@ final class LabExports {
     static void share(MainFrame app,File project){
         if(project==null)return;
         try {
-            SharePackage pack=WorkDialog.run(app,"准备分享副本",p->new SharePackage(project));
+            String revision=app.projectRevision();
+            SharePackage pack=WorkDialog.run(app,"准备分享副本",p->new SharePackage(project,revision));
             JPanel box=new JPanel(new BorderLayout(0,10));
             box.add(Widgets.title("项目副本使用相对路径，保留校验值和当前模板。"),BorderLayout.NORTH);
-            JTextArea files=new JTextArea(pack.inventory(),5,43);files.setEditable(false);files.setFont(Theme.font(Font.PLAIN,12));
+            JTextArea files=new JTextArea(pack.inventory(false),5,43);files.setEditable(false);files.setFont(Theme.font(Font.PLAIN,12));
             files.setCaretPosition(0);box.add(new JScrollPane(files));
             JPanel options=new JPanel(new GridLayout(0,1,0,6));
+            JCheckBox paths=new JCheckBox("显示完整路径");
+            paths.setEnabled(pack.count()>0);
+            paths.addActionListener(e->{files.setText(pack.inventory(paths.isSelected()));files.setCaretPosition(0);});
+            options.add(paths);
             JCheckBox originals=new JCheckBox("附带清单中的 "+pack.count()+" 个原始文件或快照");
             originals.setEnabled(pack.count()>0);options.add(originals);
-            options.add(Widgets.muted("默认仅分享工程。线对历史只包含记录和参数。"));
+            options.add(Widgets.muted("默认仅分享项目。线对历史仅含记录和参数。"));
             options.add(Widgets.muted("文件名、样品标签和原图内嵌信息仍保留，分享前请核对。"));
             box.add(options,BorderLayout.SOUTH);
             if(JOptionPane.showOptionDialog(app,box,"分享项目副本",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE,

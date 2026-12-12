@@ -22,6 +22,24 @@ public final class Theme {
             new Color(0xD6336C), new Color(0x1098AD), new Color(0xF59F00), new Color(0x5C7CFA)
     };
 
+    // Keep the colour identifiers in saved projects stable. Screen and paper palettes differ.
+    private static final Color[] ON_LIGHT = {
+            new Color(0x2458D4), new Color(0xB94B09), new Color(0x008265), new Color(0x9630AD),
+            new Color(0xB12256), new Color(0x037A92), new Color(0x9B6600), new Color(0x5958BC)
+    };
+    private static final Color[] ON_DARK = {
+            new Color(0x78AEFF), new Color(0xFF9954), new Color(0x55D6AD), new Color(0xDC91FF),
+            new Color(0xFF92B5), new Color(0x5ED1E2), new Color(0xFFD16C), new Color(0xA7A0FF)
+    };
+
+    static Color plotColor(Color original, boolean forExport) {
+        boolean d=dark && !forExport;
+        if (original.equals(accent())) return d ? ON_DARK[0] : ON_LIGHT[0];
+        if (original.equals(muted())) return d ? new Color(0xADB4C1) : new Color(0x586277);
+        for (int i=0;i<SERIES.length;i++) if (SERIES[i].equals(original)) return d ? ON_DARK[i] : ON_LIGHT[i];
+        return original;
+    }
+
     public static Color accent() { return dark ? new Color(0x78AEFF) : new Color(0x2458D4); }
     public static Color bg() { return dark ? new Color(0x1E1F22) : new Color(0xF4F5F7); }
     public static Color card() { return dark ? new Color(0x2A2C30) : Color.WHITE; }
@@ -49,7 +67,7 @@ public final class Theme {
 
     /** palette used by the chart; `forExport` always uses the light palette */
     public static final class ChartColors {
-        public Color bg, grid, axis, text, muted, refLine, tooltipBg, tooltipBorder;
+        public Color bg, grid, axis, text, muted, refLine, threshold, tooltipBg, tooltipBorder;
     }
 
     public static ChartColors chart(boolean forExport) {
@@ -60,6 +78,7 @@ public final class Theme {
         c.axis = d ? new Color(0x5A5E66) : new Color(0xB8BDC5);
         c.text = d ? new Color(0xC9CCD1) : new Color(0x374151);
         c.muted = d ? new Color(0xADB4C1) : new Color(0x586277);
+        c.threshold = d ? new Color(0xFF94B8) : new Color(0xAD2455);
         c.refLine = d ? new Color(0x4C5058) : new Color(0xC9CED6);
         c.tooltipBg = d ? new Color(0x34363B) : Color.WHITE;
         c.tooltipBorder = d ? new Color(0x4A4D53) : new Color(0xD8DBE0);

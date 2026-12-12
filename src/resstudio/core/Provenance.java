@@ -56,8 +56,11 @@ public final class Provenance {
         return v + "（" + pixelSource + "）";
     }
 
-    static String um(double mm) {
+    public static String um(double mm) {
         double u = mm * 1000;
+        if (!Double.isFinite(u)) return "—";
+        if (u > 0 && u < 1) return java.math.BigDecimal.valueOf(u).round(new java.math.MathContext(5))
+                .stripTrailingZeros().toPlainString();
         return new java.text.DecimalFormat("0.###", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.US)).format(u);
     }
 }

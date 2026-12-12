@@ -49,14 +49,19 @@ public final class RoiPlan {
         width=integer(m,"width");height=integer(m,"height");depth=integer(m,"depth");
         frames=integer(m,"frames");frame=integer(m,"frame");color=integer(m,"color");kind=integer(m,"kind");
         channels=integer(m,"channels");slices=integer(m,"slices");times=integer(m,"times");
+        for (String key:new String[]{"autoColor","horizontal","alongX"})
+            require(m.get(key) instanceof Boolean, "方案缺少有效设置 · "+key);
+        require(depth==8||depth==16||depth==24||depth==32,"方案图像位深无效");
         autoColor=Json.bool(m,"autoColor",false);
         int max=kind==LoadedImage.KIND_CHANNELS?channels:kind==LoadedImage.KIND_RGB?3:kind==LoadedImage.KIND_GRAY?0:1;
         require(channels>=1 && slices>=1 && times>=1 && (long)slices*times==frames
                 && kind>=0 && kind<=LoadedImage.KIND_INVERTED && color>=0 && color<=max,"方案的通道或帧结构无效");
         mask=Json.str(m,"mask");pitch=Json.num(m,"pitch");aspect=Json.num(m,"aspect");angle=Json.num(m,"angle");
+        require(m.get("mask")==null || mask!=null && kind==LoadedImage.KIND_CHANNELS && mask.length()==channels
+                && mask.matches("[01]+") && mask.contains("1"),"方案可见通道无效");
         horizontal=Json.bool(m,"horizontal",false);alongX=Json.bool(m,"alongX",false);
         require(width>=3 && height>=3 && (long)width*height<Integer.MAX_VALUE && frames>=1 && frame>=0 && frame<=frames
-                && (frame>0 || frames>1) && pitch>=0 && pitch<=100 && aspect>0 && Double.isFinite(aspect) && Math.abs(angle)<=90,
+                && (frame>0 || frames>1) && pitch>=0 && pitch<=resstudio.core.PixelPitch.MAX_UM/1000 && aspect>0 && Double.isFinite(aspect) && Math.abs(angle)<=90,
                 "图像尺寸、帧号或标定无效");
         ViewTransform view=view();
         if(card){
@@ -85,7 +90,7 @@ public final class RoiPlan {
     ViewTransform view(){return angle==0?ViewTransform.identity(width,height):ViewTransform.straightened(width,height,angle);}
     String criterion(){
         return ("ctf".equals(params.get("criterion"))?"CTF":"对比度")+" ≥ "
-                +java.math.BigDecimal.valueOf(Json.num(params,"threshold")).stripTrailingZeros().toPlainString()+"%";
+                +Exporter.percent(Json.num(params,"threshold"));
     }
     private String settings(){
         if(card)return criterion()+"    灵敏度 "+new String[]{"高","中","低"}[integer(params,"sensitivity")]
@@ -100,7 +105,7 @@ public final class RoiPlan {
                 : String.format(Locale.ROOT,"剖面  (%.1f, %.1f) → (%.1f, %.1f)   线宽 %d px",line.x1,line.y1,line.x2,line.y2,integer(params,"width"));
         return (card?"线对卡":"刃边 MTF")+"    "+width+" × "+height+"    "+depth+" 位    "+(frame==0?"平均 "+frames+" 帧":"第 "+frame+" 帧")
                 +(channels>1?"    "+(color>0?"通道 "+color:"多通道合成"):"")
-                +"\n"+geometry+"    "+(pitch>0?String.format(Locale.ROOT,"%.6g µm",pitch*1000):"未标定")+"\n"+settings();
+                +"\n"+geometry+"    "+(pitch>0?resstudio.core.Provenance.um(pitch)+" µm":"未标定")+"\n"+settings();
     }
     public void write(File file)throws IOException{
         ExportFiles.write(file,s->s.write(bytes()));
@@ -108,7 +113,10 @@ public final class RoiPlan {
     byte[] bytes(){return Json.write(root).getBytes(StandardCharsets.UTF_8);}
     public static RoiPlan read(File file)throws IOException{
         if(file.length()>524288)throw new IOException("方案文件过大");
-        try{return new RoiPlan(Json.obj(Json.parse(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8))));}
+        try{
+            String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(file.toPath()))).toString();
+            return new RoiPlan(Json.obj(Json.parse(text.startsWith("\uFEFF")?text.substring(1):text)));
+        } catch(java.nio.charset.CharacterCodingException ex){throw new IOException("方案编码无效，请使用 UTF-8。",ex);}
         catch(IllegalArgumentException ex){throw new IOException(ex.getMessage(),ex);}
     }
 }

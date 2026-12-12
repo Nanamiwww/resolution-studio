@@ -14,7 +14,7 @@ public class RawImportDialog extends JDialog {
     private final JSpinner wSp, hSp, offSp, framesSp;
     private final JComboBox<String> type;
     private final JComboBox<String> order;
-    private final JLabel check;
+    private final JTextArea check;
     private final long fileSize;
     private JButton okB;
     private boolean ok;
@@ -35,7 +35,15 @@ public class RawImportDialog extends JDialog {
         type.setSelectedIndex(P.getInt("type", 0));
         order = new JComboBox<String>(new String[]{"小端（Intel，Windows 常见）", "大端（Motorola）"});
         order.setSelectedIndex(P.getBoolean("le", true) ? 0 : 1);
-        check = new JLabel(" ");
+        check = new JTextArea(2, 30);
+        check.setFont(UIManager.getFont("Label.font"));
+        check.setEditable(false);
+        check.setOpaque(false);
+        check.setFocusable(false);
+        check.setLineWrap(true);
+        check.setWrapStyleWord(true);
+        check.setBorder(null);
+        check.getAccessibleContext().setAccessibleName("文件大小核对");
 
         guessSquare();
 
@@ -45,7 +53,12 @@ public class RawImportDialog extends JDialog {
         c.insets = new Insets(5, 4, 5, 8);
         c.anchor = GridBagConstraints.WEST;
         int row = 0;
-        JLabel head = new JLabel("<html><b>" + esc(f.getName()) + "</b><br><span style='color:gray'>文件大小 " + String.format("%,d", fileSize) + " 字节。请填写探测器输出的图像尺寸和数据格式。</span></html>");
+        String name = f.getName();
+        String display = name.codePointCount(0,name.length()) <= 32 ? name
+                : name.substring(0,name.offsetByCodePoints(0,19)) + "…" + name.substring(name.offsetByCodePoints(name.length(),-12));
+        JLabel head = new JLabel("<html><b>" + esc(display) + "</b><br><span style='color:"
+                + Theme.hex(Theme.muted()) + "'>" + String.format("%,d", fileSize) + " 字节 · 请核对采集尺寸和数据格式</span></html>");
+        head.setToolTipText("<html>" + esc(name) + "</html>");
         c.gridx = 0; c.gridy = row++; c.gridwidth = 2; form.add(head, c);
         c.gridwidth = 1;
         row = addRow(form, c, row, "宽度（像素）", wSp);
@@ -146,21 +159,21 @@ public class RawImportDialog extends JDialog {
         if (okB != null) for (JSpinner s : spinners()) {
             if (PendingInput.state(s) != PendingInput.INVALID) continue;
             check.setForeground(Theme.errFg());
-            check.setText("「" + PendingInput.name(s) + "」" + PendingInput.problem(s) + "，不能导入（改正后按回车，或按 Esc 撤销）");
+            check.setText(PendingInput.name(s) + PendingInput.problem(s) + "。请修正后导入，或按 Esc 撤销。");
             okB.setEnabled(true);          // the button then says which field to correct
             okB.setToolTipText(null);
             return;
         }
         long need = need();
-        if (need == fileSize) { check.setForeground(new Color(0x0CA678)); check.setText("√ 尺寸与文件大小完全吻合"); }
-        else if (need < fileSize) { check.setForeground(Theme.warnFg()); check.setText(String.format("按此设置读取 %,d 字节，文件还剩 %,d 字节未用（可能有文件尾或更多帧）", need, fileSize - need)); }
+        if (need == fileSize) { check.setForeground(Theme.dark ? new Color(0x64D6B3) : new Color(0x006849)); check.setText("文件大小与设置完全吻合"); }
+        else if (need < fileSize) { check.setForeground(Theme.warnFg()); check.setText(String.format("读取 %,d 字节，剩余 %,d 字节。请核对帧数和文件尾。", need, fileSize - need)); }
         else {
             check.setForeground(Theme.errFg());
-            check.setText(String.format("按此设置需要 %,d 字节，比文件多 %,d 字节，不能导入（请检查尺寸、类型、偏移和帧数）", need, need - fileSize));
+            check.setText(String.format("需 %,d 字节，缺少 %,d 字节。请核对尺寸、类型、偏移和帧数。", need, need - fileSize));
         }
         if (okB != null) {
             okB.setEnabled(need <= fileSize);
-            okB.setToolTipText(need <= fileSize ? null : "文件比所填格式需要的短，缺的部分不能用 0 补上");
+            okB.setToolTipText(need <= fileSize ? null : "文件长度不足，无法导入");
         }
     }
 

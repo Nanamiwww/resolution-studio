@@ -109,7 +109,7 @@ public final class Json {
 
     private static final class Parser {
         final String s;
-        int i;
+        int i, depth;
         Parser(String s) { this.s = s; }
 
         IOException err(String what) { return new IOException("项目文件格式不对（第 " + (i + 1) + " 个字符：" + what + "）"); }
@@ -119,8 +119,11 @@ public final class Json {
         Object value() throws IOException {
             if (i >= s.length()) throw err("意外结束");
             char c = s.charAt(i);
-            if (c == '{') return object();
-            if (c == '[') return array();
+            if (c == '{' || c == '[') {
+                if (++depth > 64) throw err("嵌套层数超出限制");
+                try { return c == '{' ? object() : array(); }
+                finally { depth--; }
+            }
             if (c == '"') return string();
             if (s.startsWith("true", i)) { i += 4; return Boolean.TRUE; }
             if (s.startsWith("false", i)) { i += 5; return Boolean.FALSE; }
@@ -138,6 +141,7 @@ public final class Json {
                 ws();
                 if (i >= s.length() || s.charAt(i) != '"') throw err("缺少名称");
                 String k = string();
+                if (m.containsKey(k)) throw err("字段重复");
                 ws();
                 if (i >= s.length() || s.charAt(i) != ':') throw err("缺少冒号");
                 i++;
@@ -173,6 +177,7 @@ public final class Json {
             while (i < s.length()) {
                 char c = s.charAt(i++);
                 if (c == '"') return sb.toString();
+                if (c < 0x20) throw err("字符串包含未转义的控制字符");
                 if (c != '\\') { sb.append(c); continue; }
                 if (i >= s.length()) break;
                 char e = s.charAt(i++);
@@ -184,19 +189,40 @@ public final class Json {
                     case 'f': sb.append('\f'); break;
                     case 'u':
                         if (i + 4 > s.length()) throw err("转义不完整");
-                        try { sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16)); } catch (NumberFormatException ex) { throw err("转义不对"); }
+                        int code = 0;
+                        for (int j = 0; j < 4; j++) {
+                            char ch = s.charAt(i + j);
+                            int digit = Character.digit(ch, 16);
+                            if (digit < 0 || ch > 127) throw err("无效的 Unicode 转义");
+                            code = code * 16 + digit;
+                        }
+                        sb.append((char) code);
                         i += 4;
                         break;
-                    default: sb.append(e);
+                    case '"': case '/': case '\\': sb.append(e); break;
+                    default: throw err("无效的转义字符");
                 }
             }
             throw err("字符串没有结束");
         }
 
+        void digits() throws IOException {
+            int start = i;
+            while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') i++;
+            if (i == start) throw err("数字格式无效");
+        }
+
         Double number() throws IOException {
             int st = i;
             if (s.charAt(i) == '-') i++;
-            while (i < s.length() && "0123456789.eE+-".indexOf(s.charAt(i)) >= 0) i++;
+            if (i < s.length() && s.charAt(i) == '0') i++;
+            else digits();
+            if (i < s.length() && s.charAt(i) == '.') { i++; digits(); }
+            if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+                i++;
+                if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) i++;
+                digits();
+            }
             try { return Double.valueOf(s.substring(st, i)); } catch (NumberFormatException ex) { throw err("数字不对"); }
         }
     }

@@ -14,15 +14,16 @@ def render(tag, repository, manifest):
         raise ValueError("Expected a v-prefixed version tag")
     prefix = "Resolution-Studio-" + tag[1:]
     source = prefix + "-source.zip"
+    manual = prefix + "-manual.pdf"
     files = set()
     for line in manifest.read_text(encoding="utf-8").splitlines():
         entry = re.fullmatch(r"[0-9A-Fa-f]{64}  ([^/\\]+)", line)
-        if entry is None:
+        if entry is None or entry.group(1) in files:
             raise ValueError("Invalid SHA256SUMS entry: " + line)
         files.add(entry.group(1))
     apps = files & {prefix + "-app.zip", prefix + ".zip"}
-    if len(apps) != 1 or files != apps | {source}:
-        raise ValueError("Expected one application bundle and one matching source archive")
+    if len(apps) != 1 or files - {manual} != apps | {source}:
+        raise ValueError("Expected a matching application, source archive and optional PDF manual")
 
     url = "https://github.com/" + repository
     highlights = ROOT / "docs" / "releases" / (tag + ".md")
@@ -39,12 +40,14 @@ def render(tag, repository, manifest):
     size = f" · {bundle.stat().st_size / (1024 ** 2):.1f} MiB" if bundle.is_file() else ""
     # Archived releases predate the examples and the project license on main.
     ref = "main" if app == prefix + ".zip" else tag
+    asset_root = url + "/releases/download/" + tag
+    pdf_link = (f" · [PDF 手册 · Manual (中文)]({asset_root}/{manual})" if manual in files else "")
     template = (ROOT / ".github" / "release-template.md").read_text(encoding="utf-8")
     return Template(template).substitute(
-        asset_root=url + "/releases/download/" + tag,
+        asset_root=asset_root, pdf_link=pdf_link,
+        checksum_names=f"`{app}`、`{source}` 和 `{manual}`" if manual in files else f"`{app}` 和 `{source}`",
         app=app, source=source, size=size, notes=notes,
         docs=url + "/blob/" + ref,
-        banner=f"https://raw.githubusercontent.com/{repository}/{ref}/docs/images/banner.png",
         examples=url + "/raw/" + ref + "/docs/downloads/Resolution-Studio-examples.zip")
 
 

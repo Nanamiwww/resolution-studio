@@ -1,7 +1,14 @@
 Resolution Studio 使用说明
 
-在线手册（当前维护版本）
-https://github.com/Nanamiwww/resolution-studio/blob/main/docs/manual.md
+在 Resolution Studio 1.8.0 中，按 F1 搜索操作步骤，点击「图文手册」查看对应插图。
+完整应用包内可直接打开「使用手册.html」或「使用说明.txt」。
+源码中的手册为 docs/manual.md。
+
+在线手册
+https://github.com/Nanamiwww/resolution-studio/blob/v1.8.0/docs/manual.md
+
+PDF 手册
+https://github.com/Nanamiwww/resolution-studio/releases/download/v1.8.0/Resolution-Studio-1.8.0-manual.pdf
 
 版本更新记录
 https://github.com/Nanamiwww/resolution-studio/blob/main/CHANGELOG.md

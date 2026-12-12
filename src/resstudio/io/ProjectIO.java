@@ -91,28 +91,93 @@ public final class ProjectIO {
 
     // ------------------------------------------------------------------ file
 
-    /** writes the project next to its final place first, then moves it there, so a failed write never leaves half a file */
-    public static void write(File f, Map<String, Object> root) throws IOException {
-        File dir = f.getAbsoluteFile().getParentFile();
-        File tmp = File.createTempFile("rsproj", ".tmp", dir);
-        try {
-            Files.write(tmp.toPath(), Json.write(root).getBytes(StandardCharsets.UTF_8));
-            try {
-                Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException atomicNotPossible) {
-                Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            if (tmp.exists()) tmp.delete();
+    /** Keep the digest of the bytes actually parsed, including any BOM and line endings. */
+    public static final class Document {
+        public final Map<String, Object> data;
+        public final String revision;
+        private Document(Map<String, Object> data, String revision) {
+            this.data = data;
+            this.revision = revision;
         }
     }
 
-    public static Map<String, Object> read(File f) throws IOException {
-        String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        if (s.startsWith("﻿")) s = s.substring(1);
+    public static final class Conflict extends IOException {
+        public Conflict(String message) { super(message); }
+    }
+
+    public static void write(File f, Map<String, Object> root) throws IOException {
+        writeChecked(f, root, targetRevision(f));
+    }
+
+    /** Pin an explicit Save As destination before asking for overwrite consent. */
+    public static String targetRevision(File f) throws IOException {
+        try { return sha256(f); }
+        catch (java.nio.file.NoSuchFileException absent) { return null; }
+    }
+
+    /**
+     * A JVM monitor cannot coordinate separately launched copies of the application. Claim a short-lived
+     * sibling with CREATE_NEW: only one writer can compare a revision and replace this project's bytes.
+     * Locking the project itself would prevent atomic replacement on Windows.
+     * A null expected revision means the file must be new. It never authorizes replacement.
+     */
+    public static String writeChecked(File f, Map<String, Object> root, String expected) throws IOException {
+        byte[] bytes = Json.write(root).getBytes(StandardCharsets.UTF_8);
+        String revision = digest(bytes);
+        Path target = normalized(f).toPath();
+        String key = digest(f.getName().toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8)).substring(0,24);
+        Path guard = target.resolveSibling(".rs-save-" + key + ".lock");
+        try {
+            Files.createFile(guard);
+        } catch (java.nio.file.FileAlreadyExistsException occupied) {
+            throw new Conflict("项目正在保存，或上次写入意外中断。请另存副本。");
+        }
+        try {
+            if (expected == null) {
+                try { ExportFiles.writeNew(f, out -> out.write(bytes)); }
+                catch (java.nio.file.FileAlreadyExistsException exists) {
+                    throw new Conflict("目标文件已由其他窗口或程序创建。");
+                }
+            } else {
+                ExportFiles.write(f, out -> out.write(bytes), () -> {
+                    if (!f.isFile()) throw new Conflict("项目已移走或删除。");
+                    if (!expected.equals(sha256(f))) throw new Conflict("项目已在其他窗口或程序中修改。");
+                });
+            }
+        } finally {
+            // Only the process that created this marker may remove it.
+            Files.deleteIfExists(guard);
+        }
+        return revision;
+    }
+
+    private static String digest(byte[] data) throws IOException {
+        try { return hex(MessageDigest.getInstance("SHA-256").digest(data)); }
+        catch (NoSuchAlgorithmException unavailable) { throw new IOException(unavailable); }
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder result = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) result.append(Character.forDigit((b & 255) >>> 4, 16)).append(Character.forDigit(b & 15, 16));
+        return result.toString();
+    }
+
+    public static Map<String, Object> read(File f) throws IOException { return open(f).data; }
+
+    public static Document open(File f) throws IOException {
+        byte[] bytes = Files.readAllBytes(f.toPath());
+        final String decoded;
+        try { decoded = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString(); }
+        catch (java.nio.charset.CharacterCodingException invalid) { throw new IOException("项目编码无效，请使用 UTF-8。", invalid); }
+        String s = decoded;
+        if (s.startsWith("\uFEFF")) s = s.substring(1);
         Map<String, Object> root = Json.obj(Json.parse(s));
         if (root == null || !FORMAT.equals(Json.str(root, "format"))) throw new IOException("「" + f.getName() + "」不是 Resolution Studio 的项目文件");
-        int v = Json.integer(root, "version", 0);
+        // Some early projects omitted the version field. An explicit version must be valid.
+        double version = root.containsKey("version") ? Json.num(root, "version") : 1;
+        if (!Double.isFinite(version) || version < 1 || version != Math.rint(version) || version > Integer.MAX_VALUE)
+            throw new IOException("项目格式版本无效");
+        int v = (int) version;
         if (v > VERSION) throw new IOException("「" + f.getName() + "」是更新版本的 Resolution Studio 保存的（格式 " + v + "），请用新版本打开");
         // the parts the program relies on must have the right shape; a hand-edited file is refused rather than half read
         for (String k : new String[]{"image", "pixel", "view", "edge", "lp", "naming"})
@@ -124,8 +189,41 @@ public final class ProjectIO {
         if (edge != null && edge.containsKey("saved") && Json.list(edge, "saved") == null) throw new IOException("项目文件里的对比记录（edge.saved）格式不对");
         if (edge != null && Json.list(edge, "saved") != null)
             for (Object o : Json.list(edge, "saved")) if (Json.obj(o) == null) throw new IOException("项目文件里有一条对比记录格式不对");
+        // Missing optional settings are compatible with older projects. Never reinterpret an explicit,
+        // invalid measurement parameter by silently rounding, clamping or falling back to the current UI.
+        if (edge != null) {
+            if (edge.containsKey("oversample")) {
+                double os = Json.num(edge,"oversample");
+                if (os != 2 && os != 4 && os != 8) throw new IOException("刃边过采样倍数无效");
+            }
+            for (String key : new String[]{"derivative","hamming","rotate"})
+                if (edge.containsKey(key) && !(edge.get(key) instanceof Boolean)) throw new IOException("刃边设置无效 · "+key);
+        }
+        if (lp != null) {
+            double w=Json.num(lp,"width"), t=Json.num(lp,"threshold"), sens=Json.num(lp,"sensitivity");
+            if (lp.containsKey("width") && !(w>=1 && w<=Integer.MAX_VALUE && w==Math.rint(w))) throw new IOException("剖面线宽无效");
+            if (lp.containsKey("threshold") && !(t>=1 && t<=90)) throw new IOException("线对判定阈值超出范围（1%–90%）");
+            if (lp.containsKey("sensitivity") && !(sens==0 || sens==1 || sens==2)) throw new IOException("识别灵敏度无效");
+            if (lp.containsKey("criterion") && !("ctf".equals(lp.get("criterion")) || "contrast".equals(lp.get("criterion"))))
+                throw new IOException("线对判定标准无效");
+            if (lp.containsKey("tool") && !("rect".equals(lp.get("tool")) || "line".equals(lp.get("tool"))))
+                throw new IOException("剖面工具无效");
+        }
+        if (edge != null && edge.get("roi") != null && rect(edge,"roi") == null)
+            throw new IOException("刃边选区无效，请检查坐标和尺寸");
+        if (lp != null && lp.get("rect") != null && rect(lp,"rect") == null)
+            throw new IOException("线对选区无效，请检查坐标和尺寸");
+        if (lp != null && lp.get("line") != null) {
+            double[] line = Json.nums(lp,"line");
+            if (line == null || line.length != 4) throw new IOException("剖面线端点无效");
+            for (double coordinate : line) if (!Double.isFinite(coordinate) || Math.abs(coordinate) > 1e9) throw new IOException("剖面线坐标无效");
+        }
+        Map<String, Object> px = Json.obj(root, "pixel");
+        if (px != null && (px.containsKey("aspect") && !(Json.num(px,"aspect") > 0)
+                || px.containsKey("um") && !(Json.num(px,"um") >= 0 && Json.num(px,"um") <= resstudio.core.PixelPitch.MAX_UM)))
+            throw new IOException("项目像素尺寸或宽高比无效");
         if (lp != null && lp.containsKey("edits") && Json.list(lp, "edits") == null) throw new IOException("项目文件里的线对手动修改（lp.edits）格式不对");
-        return root;
+        return new Document(root, digest(bytes));
     }
 
     /** Older projects always get the built-in defaults, never another analysis's preferences. */
@@ -172,9 +270,7 @@ public final class ProjectIO {
                     md.update(buf, 0, n);
                 }
             }
-            StringBuilder sb = new StringBuilder();
-            for (byte b : md.digest()) sb.append(String.format("%02x", b & 0xff));
-            return sb.toString();
+            return hex(md.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
@@ -255,7 +351,7 @@ public final class ProjectIO {
     public static Rectangle rect(Map<String, Object> m, String k) {
         double[] a = Json.nums(m, k);
         if (a == null || a.length != 4) return null;
-        for (double v : a) if (Double.isNaN(v) || Math.abs(v) > 1e9) return null;
+        for (double v : a) if (!Double.isFinite(v) || Math.abs(v) > 1e9 || v != Math.rint(v)) return null;
         if (a[2] < 1 || a[3] < 1) return null;
         return new Rectangle((int) a[0], (int) a[1], (int) a[2], (int) a[3]);
     }

@@ -57,6 +57,11 @@ public class ChartPanel extends JComponent {
     private final List<HRef> hRefs = new ArrayList<HRef>();
     private double xMin = 0, xMax = 1, yMin = 0, yMax = 1;
     private String xLabel = "", yLabel = "", emptyText = "暂无数据", hint = null;
+    private static String formatCoordinate(String format, double value) {
+        if (format.length() == 4 && format.startsWith("%.") && format.endsWith("f"))
+            return resstudio.core.Numbers.decimal(value, format.charAt(2) - '0');
+        return String.format(Locale.US, format, value);
+    }
     private String xFormat = "%.2f", yFormat = "%.3f";
     private int hoverX = -1;
     private boolean legend = true;
@@ -256,7 +261,7 @@ public class ChartPanel extends JComponent {
             g.clip(new Rectangle2D.Double(L, T, pw, ph));
             for (Band b : bands) {
                 double x0 = sx(b.x0, pw), x1 = sx(b.x1, pw);
-                g.setColor(b.color);
+                g.setColor(Theme.alpha(Theme.plotColor(new Color(b.color.getRGB()),!interactive), interactive ? b.color.getAlpha() : 28));
                 g.fill(new Rectangle2D.Double(x0, T, Math.max(1, x1 - x0), ph));
             }
             g.setClip(clip0);
@@ -312,11 +317,11 @@ public class ChartPanel extends JComponent {
             double y = sy(r.y, ph);
             g.setStroke(r.strong ? new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[]{6, 4}, 0)
                     : new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[]{4, 4}, 0));
-            g.setColor(r.strong ? Theme.alpha(new Color(0xD6336C), 200) : c.refLine);
+            g.setColor(r.strong ? Theme.alpha(c.threshold, 220) : c.refLine);
             g.draw(new Line2D.Double(L, y, L + pw, y));
             if (r.label != null) {
                 g.setFont(small);
-                g.setColor(r.strong ? new Color(0xD6336C) : c.muted);
+                g.setColor(r.strong ? c.threshold : c.muted);
                 g.drawString(r.label, L + 6, (float) y - 4);
             }
         }
@@ -338,7 +343,7 @@ public class ChartPanel extends JComponent {
                     double x = sx(s.x[i], pw), y = sy(s.y[i], ph);
                     if (!started) { p.moveTo(x, y); started = true; } else p.lineTo(x, y);
                 }
-                g.setColor(s.color);
+                g.setColor(Theme.plotColor(s.color,!interactive));
                 g.setStroke(s.dashed ? new BasicStroke(s.width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1, new float[]{6, 4}, 0)
                         : new BasicStroke(s.width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(p);
@@ -350,7 +355,7 @@ public class ChartPanel extends JComponent {
                     double x = sx(s.x[i], pw), y = sy(s.y[i], ph);
                     Ellipse2D e = new Ellipse2D.Double(x - r, y - r, 2 * r, 2 * r);
                     g.setColor(c.bg); g.fill(e);
-                    g.setColor(s.color); g.setStroke(new BasicStroke(1.8f)); g.draw(e);
+                    g.setColor(Theme.plotColor(s.color,!interactive)); g.setStroke(new BasicStroke(1.8f)); g.draw(e);
                 }
             }
         }
@@ -413,7 +418,7 @@ public class ChartPanel extends JComponent {
             for (Series s : leg) {
                 if (i == shown) break;
                 double yy = by + 14 + i * 18;
-                g.setColor(s.color);
+                g.setColor(Theme.plotColor(s.color,!interactive));
                 if (s.line) {
                     g.setStroke(s.dashed ? new BasicStroke(2.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1, new float[]{4, 3}, 0)
                             : new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -445,7 +450,7 @@ public class ChartPanel extends JComponent {
             g.draw(new Line2D.Double(hoverX, T, hoverX, T + ph));
             List<String> lines = new ArrayList<String>();
             List<Color> cols = new ArrayList<Color>();
-            lines.add(xLabel.replaceAll("\\s*[（(].*[)）]", "") + "  " + String.format(Locale.US, xFormat, xv) + unitOf(xLabel));
+            lines.add(xLabel.replaceAll("\\s*[（(].*[)）]", "") + "  " + formatCoordinate(xFormat, xv) + unitOf(xLabel));
             cols.add(null);
             int shown = 0;
             for (Series s : series) {
@@ -455,11 +460,11 @@ public class ChartPanel extends JComponent {
                 double py = sy(yv, ph);
                 if (py >= T && py <= T + ph) {
                     g.setColor(c.bg); g.fill(new Ellipse2D.Double(hoverX - 4.5, py - 4.5, 9, 9));
-                    g.setColor(s.color); g.setStroke(new BasicStroke(2f)); g.draw(new Ellipse2D.Double(hoverX - 3.5, py - 3.5, 7, 7));
+                    g.setColor(Theme.plotColor(s.color,!interactive)); g.setStroke(new BasicStroke(2f)); g.draw(new Ellipse2D.Double(hoverX - 3.5, py - 3.5, 7, 7));
                 }
                 lines.add((countTooltip() > 1 ? fitName(s.name, fm, Math.max(25, pw / 2 - 88)) + "  "
                         : yLabel.replaceAll("\\s*[（(].*[)）]", "") + "  ") + String.format(Locale.US, yFormat, yv));
-                cols.add(s.color);
+                cols.add(Theme.plotColor(s.color,false));
                 if (++shown >= Math.min(8, Math.max(1, (ph - 38) / 17))) break;
             }
             g.setFont(small);
@@ -539,6 +544,7 @@ public class ChartPanel extends JComponent {
     private static String fmtTick(double v, double[] all) {
         double step = all.length > 1 ? Math.abs(all[1] - all[0]) : 1;
         int dec = step >= 1 ? 0 : (int) Math.ceil(-Math.log10(step) - 1e-9);
-        return String.format(Locale.US, "%." + Math.max(0, Math.min(4, dec)) + "f", v);
+        if (dec > 5) return String.format(Locale.US, "%.3g", v);
+        return resstudio.core.Numbers.decimal(v, Math.max(0, dec));
     }
 }

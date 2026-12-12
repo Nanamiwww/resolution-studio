@@ -1,12 +1,12 @@
 # Resolution Studio · 示例工程 / Example projects
 
-示例工程用 1.6.0 保存，已在 1.7.0 复核。请先**全部解压**，保留图像和子目录。选择「项目 → 打开项目」或按 **Ctrl+Shift+O**，也可以把项目拖入软件窗口。底部状态栏会核对图像并报告重算结果。修改前可用「项目另存为」保留原例。
+示例工程用 1.6.0 保存，已在 1.8.0 复核。完整应用包的启动页可直接打开三套示例，保存时另存副本。单独下载示例时，请先**全部解压**，保留图像和子目录。按 **Ctrl+Shift+O** 打开项目，或将其拖入软件窗口。底部状态栏会显示图像核对与重算结果。
 
-Extract the whole folder. The projects were saved with 1.6.0 and checked in 1.7.0. Drag a project into the window or use **项目 → 打开项目** (Ctrl+Shift+O). The status bar checks the input file and compares recalculated values with the saved results. Keep the TIFF files and subfolders together when moving the examples. Use **项目另存为** to save a separate copy.
+The projects were saved with 1.6.0 and checked in 1.8.0. The application bundle includes read-only samples on the start screen. Save a copy to keep changes. If you downloaded the examples separately, extract the whole folder and keep the TIFF files and subfolders together. Drag a project into the window or press **Ctrl+Shift+O**. The status bar shows the results of verification and recalculation.
 
-在 1.7.0 中打开 `CTF.rsproj`，按 Ctrl+S 加入对比。将阈值从 10% 改为 45.5%，再次按 Ctrl+S。打开「测量历史」比较两次判定。相同剖面的曲线会重合。第二条记录的最高达标组为 3.50 lp/mm，插值交点为 3.86 lp/mm。
+在 1.8.0 中打开 `CTF.rsproj`，按 Ctrl+S 加入对比。将阈值从 10% 改为 45.55%，再次按 Ctrl+S。打开「测量历史」比较两次判定。相同剖面的曲线会重合。第二条记录的最高达标组为 3.50 lp/mm，插值交点为 3.85 lp/mm。
 
-In 1.7.0, open `CTF.rsproj` and press Ctrl+S. Change the threshold from 10% to 45.5% and press Ctrl+S again. Under **测量历史**, the curves coincide because the profile is unchanged. For the second record the highest passing group is 3.50 lp/mm and the interpolated crossing is 3.86 lp/mm.
+In 1.8.0, open `CTF.rsproj` and press Ctrl+S. Change the threshold from 10% to 45.55% and press Ctrl+S again. Under **测量历史**, the curves coincide because the profile is unchanged. For the second record the highest passing group is 3.50 lp/mm and the interpolated crossing is 3.85 lp/mm.
 
 ## MTF.rsproj · 模拟钨刃边 / Simulated slanted edge
 

@@ -53,7 +53,8 @@ final class CardHistoryDialog extends JDialog {
         table.setAutoCreateRowSorter(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setReorderingAllowed(false);
-        int[] sizes={48,215,108,80,75,108,90,124,70};
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        int[] sizes={52,342,112,82,80,126,88,184,68};
         for(int i=0;i<sizes.length;i++) table.getColumnModel().getColumn(i).setPreferredWidth(sizes[i]);
         table.setDefaultRenderer(String.class,new DefaultTableCellRenderer(){
             {putClientProperty("html.disable",true);}
@@ -105,8 +106,8 @@ final class CardHistoryDialog extends JDialog {
         actions.add(tools,BorderLayout.WEST); actions.add(NamingDialog.actions(this,ok),BorderLayout.EAST);
         root.add(actions,BorderLayout.SOUTH);
         if(!rows.isEmpty())table.setRowSelectionInterval(0,0);
-        root.setPreferredSize(new Dimension(980,616));
-        NamingDialog.present(this,root,1010);
+        root.setPreferredSize(new Dimension(1176,616));
+        NamingDialog.present(this,root,1206);
     }
     private CardRecord selected() {
         int i=table.getSelectedRow();

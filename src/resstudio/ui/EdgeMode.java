@@ -53,7 +53,7 @@ class EdgeMode extends Mode {
     String title() { return "刃边 MTF"; }
     JComponent side() { return sideCol; }
     JComponent chartCard() { return chartCard; }
-    String viewerHint() { return "拖动框选 · 方向键微调（Shift ×10） · 滚轮缩放 · 右键平移"; }
+    String viewerHint() { return "拖动框选 · 方向键微调 · 滚轮缩放 · F 放大选区"; }
 
     // ------------------------------------------------------------------ layout
 
@@ -73,7 +73,7 @@ class EdgeMode extends Mode {
     private JComponent buildChartCard() {
         Widgets.Card card = new Widgets.Card(new BorderLayout(0, 8));
         card.setBorder(new EmptyBorder(10, 14, 12, 14));
-        JPanel head = new Widgets.ChartTools();
+        JPanel head = new Widgets.ToolRow();
         head.setOpaque(false);
         Widgets.Segmented seg = new Widgets.Segmented();
         tabMtf = seg.add("MTF 曲线", true);
@@ -113,7 +113,7 @@ class EdgeMode extends Mode {
 
         addRowUnit(card, c, 1, "像素尺寸", app.pixelSpinner(), app.pixelUnit());
 
-        oversampleBox = new JComboBox<String>(new String[]{"4 倍（ISO 12233 标准）", "8 倍", "2 倍"});
+        oversampleBox = new JComboBox<String>(new String[]{"4 倍（默认）", "8 倍", "2 倍"});
         oversampleBox.setSelectedIndex(settings.oversample == 8 ? 1 : settings.oversample == 2 ? 2 : 0);
         oversampleBox.addActionListener(e -> {
             int[] v = {4, 8, 2};
@@ -127,10 +127,10 @@ class EdgeMode extends Mode {
         JPanel checks = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         checks.setOpaque(false);
         hammingBox = new JCheckBox("Hamming 窗", settings.hammingWindow);
-        hammingBox.setToolTipText("对 LSF 加窗以压低噪声，多数标准软件默认开启");
+        hammingBox.setToolTipText("减小 LSF 两端对频谱的影响");
         hammingBox.addActionListener(e -> { settings.hammingWindow = hammingBox.isSelected(); app.prefs.putBoolean("hamming", settings.hammingWindow); compute(); });
         derivBox = new JCheckBox("导数校正", settings.derivativeCorrection);
-        derivBox.setToolTipText("补偿离散求导带来的高频衰减（sfrmat / ISO 12233 做法）");
+        derivBox.setToolTipText("补偿离散求导引起的高频衰减");
         derivBox.addActionListener(e -> { settings.derivativeCorrection = derivBox.isSelected(); app.prefs.putBoolean("deriv", settings.derivativeCorrection); compute(); });
         hammingBox.setFocusable(false); derivBox.setFocusable(false);
         checks.add(hammingBox);
@@ -139,12 +139,11 @@ class EdgeMode extends Mode {
         addRow(card, c, 3, "处理", checks, null);
 
         // experimental: off at every start, and switching it on needs a confirmation
-        rotateBox = new JCheckBox("采样不足时启用（实验性）", false);
+        rotateBox = new JCheckBox("采样不足时启用（实验）", false);
         rotateBox.setOpaque(false);
         rotateBox.setFocusable(false);
-        rotateBox.setToolTipText("<html>刃边几乎与像素行 / 列平行，或倾角正好落在 26.6°、45° 这类“整齐”的斜率上时，标准方法缺少亚像素信息。<br>"
-                + "开启后，遇到这种选区程序会把它旋转到约 4° 再计算，并补偿插值的模糊；结果只作粗略参考。<br>"
-                + "倾角大但不在这类斜率上时不需要旋转：标准方法测的就是刃边法线方向的 MTF。</html>");
+        rotateBox.setToolTipText("<html>仅在刃边接近平行于像素行列或采样相位集中时尝试旋转。<br>"
+                + "旋转至约 4° 后补偿插值模糊。缺失的采样信息无法恢复，结果仅供参考。</html>");
         rotateBox.addActionListener(e -> {
             if (rotateBox.isSelected() && !confirmRotation()) rotateBox.setSelected(false);
             compute();
@@ -160,7 +159,7 @@ class EdgeMode extends Mode {
                 + "插值补偿无法恢复缺失信息或消除混叠。<br><br>"
                 + "频率达到奈奎斯特频率的 70% 后误差可能较大，超出奈奎斯特频率的结果不可靠。"
                 + "优先重新拍摄倾斜 2°～5° 的刃边。</body></html>";
-        Object[] options = {"仍要开启", "取消"};
+        Object[] options = {"启用旋转计算", "取消"};
         int r = JOptionPane.showOptionDialog(app, msg, "开启旋转计算？", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.WARNING_MESSAGE, null, options, options[1]);
         return r == 0;
@@ -259,8 +258,8 @@ class EdgeMode extends Mode {
         savedListPanel.setLayout(new BoxLayout(savedListPanel, BoxLayout.Y_AXIS));
         card.add(savedListPanel, BorderLayout.CENTER);
         saveBtn = Widgets.primary("加入对比", "plus");
-        saveBtn.setToolTipText("<html>把当前选区的结果加入下面的对比列表，曲线会叠加显示（Ctrl+S）。<br>"
-                + "对比列表随「项目 → 保存项目」一起保存（Ctrl+Shift+S），打开项目即可恢复；不保存项目时关闭软件后不保留</html>");
+        saveBtn.setToolTipText("<html>加入对比并叠加曲线（Ctrl+S）。<br>"
+                + "如需保留记录，关闭前请保存项目（Ctrl+Shift+S）。</html>");
         saveBtn.addActionListener(e -> saveMeasurement());
         card.add(saveBtn, BorderLayout.SOUTH);
         return card;
@@ -271,16 +270,30 @@ class EdgeMode extends Mode {
     @Override void activate() {
         app.viewer.setTool(ImageViewer.TOOL_RECT);
         app.viewer.setRoi(roi);
+        roi = app.viewer.getRoi();
     }
 
     @Override void deactivate() { roi = app.viewer.getRoi(); liveTimer.stop(); }
 
+    @Override Runnable selectionSnapshot() {
+        final Rectangle box = roi == null ? null : new Rectangle(roi);
+        return () -> {
+            liveTimer.stop();
+            roi = box == null ? null : new Rectangle(box);
+            app.viewer.setRoi(roi);
+            roi = app.viewer.getRoi();
+            compute();
+        };
+    }
+
     @Override void imageChanged() {
+        liveTimer.stop();
+        selections.clear();
         roi = null; current = null; currentError = null;
         refreshResults(); refreshChart();
     }
 
-    @Override void frameChanged() { compute(); }
+    @Override void frameChanged() { selections.clear(); compute(); }
 
     @Override void pixelSizeChanged() { compute(); }
 
@@ -367,7 +380,7 @@ class EdgeMode extends Mode {
         } catch (IllegalArgumentException ex) {
             current = null; currentError = ex.getMessage();
         } catch (RuntimeException ex) {
-            current = null; currentError = "计算出错：" + ex;
+            current = null; currentError = "刃边计算失败，请检查选区和图像数据";
         }
         refreshResults();
         refreshChart();
@@ -460,17 +473,17 @@ class EdgeMode extends Mode {
         if (Double.isNaN(cyc)) return "—";
         if (px() > 0) {
             double v = cyc / px();
-            return String.format(Locale.US, v >= 10 ? "%.1f" : "%.2f", v);
+            return resstudio.core.Numbers.decimal(v, v >= 10 ? 1 : 2);
         }
-        return String.format(Locale.US, "%.3f", cyc);
+        return resstudio.core.Numbers.decimal(cyc, 3);
     }
 
     /** small line under MTF20 / MTF10: cycles/pixel, or a caution when a rotated result lands close to Nyquist */
     private String levelNote(MTFResult r, double f, String plain) {
         if (Double.isNaN(f)) return "未找到阈值交点";
         if (r.rotated()) {
-            if (f >= 0.5) return "≥ 奈奎斯特，旋转后不可信";
-            if (f >= 0.35) return "近奈奎斯特，旋转后可能不准";      // ≥ 0.7 × Nyquist: interpolation and aliasing dominate
+            if (f >= 0.5) return "≥ 奈奎斯特，结果不可靠";
+            if (f >= 0.35) return "近奈奎斯特，插值误差较大";      // ≥ 0.7 × Nyquist: interpolation and aliasing dominate
         }
         if (f >= 0.5) return "≥ 奈奎斯特，谨慎解读";
         return px() > 0 ? String.format(Locale.US, "%.3f cycles/pixel", f) : plain;
@@ -482,19 +495,24 @@ class EdgeMode extends Mode {
             MTFResult r = current;
             dirLabel.setText(r.directionLabel());
             String u = unitF();
-            t20.set(fmtF(r.mtf20), u, levelNote(r, r.mtf20, "对比度降到 20% 的频率"));
-            t10.set(fmtF(r.mtf10), u, levelNote(r, r.mtf10, "对比度降到 10% 的频率"));
+            t20.set(fmtF(r.mtf20), Double.isFinite(r.mtf20) ? u : "", levelNote(r, r.mtf20, "MTF = 0.20"));
+            t10.set(fmtF(r.mtf10), Double.isFinite(r.mtf10) ? u : "", levelNote(r, r.mtf10, "MTF = 0.10"));
             tNyq.set(Double.isNaN(r.mtfAtNyquist) ? "—" : String.format(Locale.US, "%.3f", r.mtfAtNyquist), "",
-                    r.rotated() ? "旋转计算时此值不可靠" : "奈奎斯特 " + fmtF(0.5) + " " + u);
+                    r.rotated() ? "旋转计算时此值不可靠" : "频率 " + (px() > 0 ? fmtF(0.5) : "0.5") + " " + u);
             double ad = Math.abs(r.angleDeg);
             tAngle.set(String.format(Locale.US, "%.2f°", r.angleDeg), "",
-                    r.rotated() ? String.format(Locale.US, "已旋转 %.1f° 后计算", Math.abs(r.rotatedDeg)) : ad >= 2 && ad <= 5 ? "建议范围内" : "建议 2°~5°");
-            String fw = Double.isNaN(r.lsfFwhmPx) ? "—" : String.format(Locale.US, "%.2f 像素", r.lsfFwhmPx);
-            if (!Double.isNaN(r.lsfFwhmPx) && r.hasPixelSize()) fw += String.format(Locale.US, "（%.0f µm）", r.lsfFwhmPx * r.pixelSizeMm * 1000);
-            if (!Double.isNaN(r.lsfFwhmPx) && r.rotated()) fw = String.format(Locale.US, "%.2f 像素（含插值展宽）", r.lsfFwhmPx);
+                    r.rotated() ? String.format(Locale.US, "已旋转 %.1f° 后计算", Math.abs(r.rotatedDeg)) : ad >= 2 && ad <= 5 ? "建议范围内" : "建议 2°–5°");
+            String fw = Double.isNaN(r.lsfFwhmPx) ? "—" : String.format(Locale.US, "%.2f px", r.lsfFwhmPx);
+            if (!Double.isNaN(r.lsfFwhmPx) && r.hasPixelSize()) {
+                double um = r.lsfFwhmPx * r.pixelSizeMm * 1000;
+                fw += "  ·  " + (um >= 1 ? java.math.BigDecimal.valueOf(um).round(new java.math.MathContext(4)).stripTrailingZeros().toPlainString()
+                        : MainFrame.fmtUm(um / 1000)) + " µm";
+            }
+            if (!Double.isNaN(r.lsfFwhmPx) && r.rotated()) fw = String.format(Locale.US, "%.2f px（含插值展宽）", r.lsfFwhmPx);
             dFwhm.setText(fw);
-            dCnr.setText(Double.isNaN(r.contrastToNoise) ? (r.noiseRms == 0 ? "无噪声" : "—") : String.format(Locale.US, "%.0f", r.contrastToNoise));
-            dRows.setText(r.rowsUsed + " 行 × " + (r.horizontalEdge ? r.roiHeight : r.roiWidth) + " 列");
+            dFwhm.setToolTipText(fw);
+            dCnr.setText(Double.isNaN(r.contrastToNoise) ? (r.noiseRms == 0 ? "噪声估计为 0" : "—") : String.format(Locale.US, "%.0f", r.contrastToNoise));
+            dRows.setText(r.horizontalEdge ? r.rowsUsed + " 列 × " + r.roiHeight + " 行" : r.rowsUsed + " 行 × " + r.roiWidth + " 列");
             if (!r.warnings.isEmpty() || !r.infos.isEmpty()) {
                 if (!r.warnings.isEmpty()) {
                     String summary = Exporter.edgeStatus(r);
@@ -529,7 +547,7 @@ class EdgeMode extends Mode {
         manageBtn.setEnabled(!saved.isEmpty());
         savedCount.setText(saved.isEmpty() ? "" : saved.size() + " 条");
         if (saved.isEmpty())
-            savedListPanel.add(Widgets.muted("<html><div style='line-height:1.5'>加入测量后，可叠加曲线并按样品汇总。</div></html>"));
+            savedListPanel.add(Widgets.muted("加入对比可叠加曲线并按样品汇总。"));
         for (final Measurement m : saved) savedListPanel.add(savedRow(m));
         savedListPanel.revalidate();
         savedListPanel.repaint();
@@ -585,7 +603,7 @@ class EdgeMode extends Mode {
             right.add(warn);
         }
         // its own pixel size from the time of the measurement; without one it stays in cycles/pixel
-        String v = Double.isNaN(m.result.mtf20) ? "—" : m.hasPixelSize() ? String.format(Locale.US, "%.2f lp/mm", m.result.mtf20 / m.pixelMm) : String.format(Locale.US, "%.3f c/p", m.result.mtf20);
+        String v = Double.isNaN(m.result.mtf20) ? "—" : m.hasPixelSize() ? resstudio.core.Numbers.decimal(m.result.mtf20 / m.pixelMm, 2) + " lp/mm" : resstudio.core.Numbers.decimal(m.result.mtf20, 3) + " c/p";
         JLabel val = Widgets.muted(v);
         val.setToolTipText("MTF20");
         right.add(val);
@@ -609,7 +627,7 @@ class EdgeMode extends Mode {
         JComponent d = new JComponent() {
             @Override protected void paintComponent(Graphics g0) {
                 Graphics2D g = (Graphics2D) g0.create(); Theme.hq(g);
-                g.setColor(c); g.fillOval(0, (getHeight() - 11) / 2, 11, 11); g.dispose();
+                g.setColor(Theme.plotColor(c,false)); g.fillOval(0, (getHeight() - 11) / 2, 11, 11); g.dispose();
             }
         };
         d.setPreferredSize(new Dimension(12, 12));
@@ -645,7 +663,7 @@ class EdgeMode extends Mode {
             }
             chart.addHRef(0.2);
             chart.addHRef(0.1);
-            chart.addMarker(new ChartPanel.Marker(nyq * conv, "奈奎斯特 " + String.format(Locale.US, "%.2f", nyq * conv)));
+            chart.addMarker(new ChartPanel.Marker(nyq * conv, "奈奎斯特 " + resstudio.core.Numbers.decimal(nyq * conv, 2)));
             chart.setRange(0, xMaxCyc * conv, 0, Math.min(ymax, 2.0));
             chart.setEmptyText(app.img == null ? "框选刃边以查看 MTF 曲线" : "等待刃边选区");
         } else if (tabLsf.isSelected()) {
@@ -795,14 +813,33 @@ class EdgeMode extends Mode {
         JTable t = new JTable(model);
         t.setRowHeight(26);
         t.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        javax.swing.table.DefaultTableCellRenderer plain = new javax.swing.table.DefaultTableCellRenderer();
-        plain.putClientProperty("html.disable", true);
-        t.setDefaultRenderer(Object.class, plain);
+        // Only change the view. The data model and exported CSV keep the original order and precision.
+        if (model.getColumnCount() != Repeatability.DETAIL.length) {
+            String[] first = {"样品", "条件", "方向", "单位", "记录数", "MTF20 均值", "MTF10 均值", "MTF20 有效 n", "MTF10 有效 n"};
+            for (int i=0; i<first.length; i++) t.moveColumn(t.getColumnModel().getColumnIndex(first[i]), i);
+            if (model.getColumnCount() == Repeatability.PER_FRAME.length)
+                t.moveColumn(t.getColumnModel().getColumnIndex("帧"), 2);
+        }
+        t.setDefaultRenderer(Object.class, new javax.swing.table.DefaultTableCellRenderer() {
+            { putClientProperty("html.disable", true); }
+            public Component getTableCellRendererComponent(JTable table,Object v,boolean selected,boolean focus,int row,int col) {
+                super.getTableCellRendererComponent(table,v,selected,focus,row,col);
+                String header = table.getColumnName(col);
+                boolean decimal = header.startsWith("倾角") || header.startsWith("MTF") && !header.endsWith("有效 n");
+                if (decimal) setText(v == null || v.toString().isEmpty() ? "—"
+                        : resstudio.core.Numbers.decimal(Double.parseDouble(v.toString()), 3));
+                setHorizontalAlignment(decimal || header.endsWith("有效 n") || header.equals("记录数")
+                        || header.equals("单位") || header.equals("方向") ? CENTER : LEFT);
+                setToolTipText(v == null || v.toString().isEmpty() ? null : "<html>" + MainFrame.esc(v.toString()) + "</html>");
+                return this;
+            }
+        });
         for (int i=0; i<t.getColumnCount(); i++) {
             String header = t.getColumnName(i);
-            int width = t.getFontMetrics(t.getTableHeader().getFont()).stringWidth(header) + 34;
-            t.getColumnModel().getColumn(i).setPreferredWidth(i == 0 || header.equals("记录") || header.contains("来源")
-                    ? 210 : Math.max(104, width));
+            int width = t.getFontMetrics(t.getTableHeader().getFont()).stringWidth(header) + 24;
+            int min = header.equals("记录") || header.contains("来源") ? 210
+                    : header.equals("样品") || header.equals("条件") ? 127 : header.startsWith("MTF") ? 104 : 72;
+            t.getColumnModel().getColumn(i).setPreferredWidth(Math.max(min, width));
         }
         return t;
     }
@@ -950,7 +987,12 @@ class EdgeMode extends Mode {
      * @return how many comparison records could not be read
      */
     int restoreState(java.util.Map<String, Object> m, boolean withImage) {
-        if (m == null) return 0;
+        if (m == null) {
+            roi = null; current = null; currentError = null;
+            rotateBox.setSelected(false);
+            measureCounter = 0;
+            return restoreRecords(null);
+        }
         int os = resstudio.io.Json.integer(m, "oversample", settings.oversample);
         settings.oversample = os == 8 || os == 2 ? os : 4;
         settings.hammingWindow = resstudio.io.Json.bool(m, "hamming", settings.hammingWindow);
@@ -980,7 +1022,6 @@ class EdgeMode extends Mode {
 
     /** replaces only the comparison records with a project's (its image could not be opened); returns how many could not be read */
     int restoreRecords(java.util.Map<String, Object> m) {
-        if (m == null) return 0;
         saved.clear();
         restoredFrom.clear();
         int bad = 0;
@@ -1023,7 +1064,7 @@ class EdgeMode extends Mode {
 
     private static String fmtLevel(double cyc, double px) {
         if (Double.isNaN(cyc)) return "—";
-        return px > 0 ? String.format(Locale.US, "%.3f lp/mm", cyc / px) : String.format(Locale.US, "%.4f c/p", cyc);
+        return px > 0 ? resstudio.core.Numbers.decimal(cyc / px, 3) + " lp/mm" : resstudio.core.Numbers.decimal(cyc, 4) + " c/p";
     }
 
     int savedCount() { return saved.size(); }
@@ -1114,7 +1155,7 @@ class EdgeMode extends Mode {
     void markRecordsChanged() { recordsChanged = true; recordsVersion++; }
 
     // used by tests / automation
-    void selectRoi(Rectangle r) { roi = r; app.viewer.setRoi(r); compute(); }
+    void selectRoi(Rectangle r) { app.viewer.setRoi(r); roi = app.viewer.getRoi(); compute(); }
     void selectTab(int i) { (i == 0 ? tabMtf : i == 1 ? tabLsf : tabEsf).setSelected(true); xRangeBox.setVisible(i == 0); refreshChart(); }
     void saveCurrent(String name) { saveMeasurement(); if (name != null && !saved.isEmpty()) { saved.get(saved.size() - 1).name = name; refreshSaved(); refreshChart(); } }
     MTFResult currentResult() { return current; }

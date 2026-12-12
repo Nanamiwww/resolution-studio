@@ -31,7 +31,31 @@ public final class Icons {
     }
 
     private static void draw(String n, Graphics2D g, Color col) {
-        if ("open".equals(n)) {
+        if ("undo".equals(n) || "redo".equals(n)) {
+            if ("redo".equals(n)) { g.translate(16, 0); g.scale(-1, 1); }
+            g.draw(new Line2D.Double(5, 2.5, 1.5, 6));
+            g.draw(new Line2D.Double(1.5, 6, 5, 9.5));
+            g.draw(new Line2D.Double(1.5, 6, 10, 6));
+            g.draw(new Arc2D.Double(6, 6, 7, 7, -90, 180, Arc2D.OPEN));
+            g.draw(new Line2D.Double(6.5, 13, 9.5, 13));
+        } else if ("zoom".equals(n)) {
+            g.draw(new Ellipse2D.Double(1.5, 1.5, 9.5, 9.5));
+            g.draw(new Line2D.Double(10, 10, 14, 14));
+            g.draw(new Line2D.Double(4.3, 6.3, 8.3, 6.3));
+            g.draw(new Line2D.Double(6.3, 4.3, 6.3, 8.3));
+        } else if ("next".equals(n)) {
+            g.draw(new Line2D.Double(5.5, 3, 10.5, 8));
+            g.draw(new Line2D.Double(10.5, 8, 5.5, 13));
+        } else if ("batch".equals(n)) {
+            g.draw(new RoundRectangle2D.Double(4, 1.5, 10.5, 10.5, 2, 2));
+            g.draw(new Line2D.Double(1.5, 4.5, 1.5, 14.5));
+            g.draw(new Line2D.Double(1.5, 14.5, 11.5, 14.5));
+            g.draw(new Line2D.Double(7, 5, 11.5, 5));
+            g.draw(new Line2D.Double(7, 8.5, 11.5, 8.5));
+        } else if ("curves".equals(n)) {
+            g.draw(new CubicCurve2D.Double(1.5, 3, 8, 3, 9, 10, 14.5, 10));
+            g.draw(new CubicCurve2D.Double(1.5, 3, 5, 5, 5, 13, 14.5, 13));
+        } else if ("open".equals(n)) {
             Path2D p = new Path2D.Double();
             p.moveTo(1.5, 4); p.lineTo(1.5, 13); p.lineTo(13, 13); p.lineTo(14.5, 7); p.lineTo(4, 7); p.lineTo(2.2, 13);
             g.draw(p);
