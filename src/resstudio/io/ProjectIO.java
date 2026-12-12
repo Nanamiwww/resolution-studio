@@ -1,5 +1,7 @@
 package resstudio.io;
 
+import resstudio.core.Naming;
+
 import resstudio.core.ImageSource;
 import resstudio.core.MTFResult;
 import resstudio.core.MTFSettings;
@@ -113,14 +115,41 @@ public final class ProjectIO {
         int v = Json.integer(root, "version", 0);
         if (v > VERSION) throw new IOException("「" + f.getName() + "」是更新版本的 Resolution Studio 保存的（格式 " + v + "），请用新版本打开");
         // the parts the program relies on must have the right shape; a hand-edited file is refused rather than half read
-        for (String k : new String[]{"image", "pixel", "view", "edge", "lp"})
+        for (String k : new String[]{"image", "pixel", "view", "edge", "lp", "naming"})
             if (root.containsKey(k) && root.get(k) != null && Json.obj(root, k) == null) throw new IOException("项目文件里的「" + k + "」格式不对");
+        CardRecord.read(root);
+        try { naming(root); }
+        catch (IllegalArgumentException ex) { throw new IOException("项目命名设置无效，" + ex.getMessage(), ex); }
         Map<String, Object> edge = Json.obj(root, "edge"), lp = Json.obj(root, "lp");
         if (edge != null && edge.containsKey("saved") && Json.list(edge, "saved") == null) throw new IOException("项目文件里的对比记录（edge.saved）格式不对");
         if (edge != null && Json.list(edge, "saved") != null)
             for (Object o : Json.list(edge, "saved")) if (Json.obj(o) == null) throw new IOException("项目文件里有一条对比记录格式不对");
         if (lp != null && lp.containsKey("edits") && Json.list(lp, "edits") == null) throw new IOException("项目文件里的线对手动修改（lp.edits）格式不对");
         return root;
+    }
+
+    /** Older projects always get the built-in defaults, never another analysis's preferences. */
+    public static Naming naming(Map<String, Object> root) {
+        Map<String, Object> n = Json.obj(root, "naming");
+        if (n == null) return Naming.DEFAULT;
+        for (String k : new String[]{"project","sample","condition","edgeRegion","cardRegion","recordPattern","filePattern"})
+            if (n.containsKey(k) && !(n.get(k) instanceof String)) throw new IllegalArgumentException(k + " 应为文本");
+        return new Naming(Json.str(n, "project"), Json.str(n, "sample"), Json.str(n, "condition"),
+                Json.str(n, "edgeRegion"), Json.str(n, "cardRegion"),
+                n.containsKey("recordPattern") ? Json.str(n, "recordPattern") : Naming.DEFAULT_RECORD,
+                n.containsKey("filePattern") ? Json.str(n, "filePattern") : Naming.DEFAULT_FILE);
+    }
+
+    public static Map<String, Object> naming(Naming n) {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("project", n.project);
+        v.put("sample", n.sample);
+        v.put("condition", n.condition);
+        v.put("edgeRegion", n.edgeRegion);
+        v.put("cardRegion", n.cardRegion);
+        v.put("recordPattern", n.recordPattern);
+        v.put("filePattern", n.filePattern);
+        return v;
     }
 
     // ------------------------------------------------------------------ the image
@@ -362,7 +391,10 @@ public final class ProjectIO {
         r.lsf = Json.nums(m, "lsf");
         if (r.freq == null || r.mtf == null || r.freq.length != r.mtf.length || r.freq.length == 0)
             throw new IOException("项目里的一条 MTF 记录缺少曲线数据");
-        if (r.esfX == null || r.esf == null || r.lsfX == null || r.lsf == null) { r.esfX = new double[0]; r.esf = new double[0]; r.lsfX = new double[0]; r.lsf = new double[0]; }
+        if (r.esfX == null || r.esf == null || r.esfX.length != r.esf.length)
+            r.esfX = r.esf = new double[0];
+        if (r.lsfX == null || r.lsf == null || r.lsfX.length != r.lsf.length)
+            r.lsfX = r.lsf = new double[0];
         return r;
     }
 
@@ -371,6 +403,9 @@ public final class ProjectIO {
         m.put("name", ms.name);
         m.put("imageName", ms.imageName);
         if (!ms.sample.isEmpty()) m.put("sample", ms.sample);
+        if (!ms.project.isEmpty()) m.put("project", ms.project);
+        if (!ms.condition.isEmpty()) m.put("condition", ms.condition);
+        if (!ms.region.isEmpty()) m.put("region", ms.region);
         m.put("roi", rect(ms.roi));
         m.put("color", color(ms.color));
         m.put("visible", ms.visible);
@@ -442,8 +477,8 @@ public final class ProjectIO {
                 roi == null ? new Rectangle() : roi, settings(Json.obj(m, "settings")), color(Json.str(m, "color"), defColor),
                 (long) Json.num(m, "time", System.currentTimeMillis()));
         ms.visible = Json.bool(m, "visible", true);
-        String sample = Json.str(m, "sample");
-        if (sample != null) ms.sample = sample.trim();
+        ms.setLabels(new Naming.Labels(Json.str(m, "project"), Json.str(m, "sample"),
+                Json.str(m, "condition"), Json.str(m, "region")));
         Map<String, Object> s = Json.obj(m, "source");
         if (s != null) {
             Map<String, Object> rw = Json.obj(s, "raw");

@@ -19,6 +19,14 @@
 
 [下载示例工程](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)并全部解压，将 **`MTF.rsproj`** 拖进软件窗口。程序会核对原图、恢复选区并重新计算。切换 ESF、LSF 和 MTF 标签可查看从边缘灰度到频率响应的过程。[选区坐标与预期结果](samples/README.md)
 
+## 1.7.0 新功能
+
+- **对比测量**　按 Ctrl+S 保存当前测量。线对历史可比较不同判据下的结果。按 F2 设置样品标签与命名模板。
+- **批量分析**　按 Ctrl+Shift+B 保存或载入 ROI 方案，处理已对齐的图像。先核对方向、通道、帧和标定。
+- **报告与分享**　按 Ctrl+Shift+P 导出离线实验报告。「导出 → 分享项目副本」生成使用相对路径的工程包，可选附带原图。
+
+按 F1 搜索图解指南。旧项目请另存副本，避免旧版重新保存时丢失线对历史。[完整更新记录](CHANGELOG.md)
+
 ## 线对卡能分辨到哪一组？
 
 打开 **`CTF.rsproj`**。下图在 ImageJ 插件中用 35 像素宽的直线横穿模拟线对卡，以 1.00 lp/mm 组作参照，按 CTF ≥ 10% 判定。
@@ -65,7 +73,7 @@
 
 </details>
 
-[1.6.0 的 Windows 与 Ubuntu 测试](https://github.com/Nanamiwww/resolution-studio/actions/runs/47070017034)在两个平台上分别通过了 427 项算法检查、1 项独立版启动检查和 35 项插件工作流检查。这些测试用于检查软件行为，实际测量精度还取决于标定、采集条件与选区。
+[Windows 与 Ubuntu 构建](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml)对打包后的 JAR 运行回归测试。1.7.0 包含 481 项回归检查、44 项独立版界面检查和 37 项插件工作流检查。这些测试用于检查软件行为，实际测量精度还取决于标定、采集条件与选区。
 
 ## 常见问题
 

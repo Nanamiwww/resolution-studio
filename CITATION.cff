@@ -5,9 +5,9 @@ title: "Resolution Studio"
 authors:
   - name: "Nanamiwww"
 repository-code: "https://github.com/Nanamiwww/resolution-studio"
-url: "https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.6.0"
-version: "1.6.0"
-date-released: "2026-12-03"
+url: "https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.7.0"
+version: "1.7.0"
+date-released: "2026-12-12"
 license: MIT
 keywords:
   - spatial resolution

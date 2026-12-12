@@ -6,8 +6,10 @@ import resstudio.core.LinePairAnalyzer.Result;
 import resstudio.core.Profile;
 import resstudio.core.ViewTransform;
 import resstudio.io.Exporter;
+import resstudio.io.CardRecord;
+import resstudio.core.Naming;
 
-import javax.imageio.ImageIO;
+import resstudio.io.ExportFiles;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
@@ -60,6 +62,9 @@ class LinePairMode extends Mode {
     private JLabel groupCount, critLabel;
     private GroupTableModel tableModel;
     private JTable table;
+    private final List<CardRecord> history = new ArrayList<>();
+    private final JButton historyBtn = Widgets.button("测量历史", null);
+    private final JButton addBtn = Widgets.primary("加入对比","plus");
 
     LinePairMode(MainFrame app) {
         super(app);
@@ -75,13 +80,24 @@ class LinePairMode extends Mode {
     JComponent chartCard() { return chartCard; }
     String viewerHint() {
         return tool == ImageViewer.TOOL_LINE
-                ? "沿线对方向画线，横穿要分析的组（Shift 保持水平/垂直）· 拖动端点调整 · 方向键平移 · 滚轮缩放 · 右键拖动平移"
-                : "框选一组或多组线对，程序沿垂直于线条的方向取平均剖面 · 滚轮缩放 · 右键拖动平移";
+                ? "垂直条纹画线 · Shift 约束方向 · 滚轮缩放 · 右键平移"
+                : "框选完整线组 · 滚轮缩放 · 右键平移";
+    }
+
+    String profileDirection() {
+        if (result == null || result.profile == null) return "";
+        Profile p = result.profile;
+        double dx = Math.abs(p.ix1 - p.ix0), dy = Math.abs(p.iy1 - p.iy0);
+        if (dx < 1e-6 && dy < 1e-6) return p.alongX ? "水平向" : "垂直向";
+        return dy < 1e-6 ? "水平向" : dx < 1e-6 ? "垂直向" : "斜向";
     }
 
     private boolean useCtf() { return critBox.getSelectedIndex() == 0; }
     private double threshold() { return ((Number) thrSpin.getValue()).doubleValue() / 100.0; }
-    private String criterion() { return (useCtf() ? "CTF" : "对比度") + " ≥ " + fmt(threshold() * 100, 0) + "%"; }
+    private String thresholdText() {
+        return java.math.BigDecimal.valueOf(((Number)thrSpin.getValue()).doubleValue()).stripTrailingZeros().toPlainString() + "%";
+    }
+    private String criterion() { return (useCtf() ? "CTF" : "对比度") + " ≥ " + thresholdText(); }
 
     // ------------------------------------------------------------------ layout
 
@@ -135,10 +151,10 @@ class LinePairMode extends Mode {
         });
         EdgeMode.addRow(card, c, 3, "线宽", widthSpin, "像素");
 
-        sensBox = new JComboBox<String>(new String[]{"高（线对细、对比度低时）", "中（推荐）", "低（噪声大时）"});
+        sensBox = new JComboBox<String>(new String[]{"高 · 弱对比度", "中 · 默认", "低 · 高噪声"});
         sensBox.setSelectedIndex(app.prefs.getInt("lpSens", 1));
         sensBox.setFocusable(false);
-        sensBox.setToolTipText("峰谷需要超过噪声多少倍才算数：高 = 3 倍，中 = 4.5 倍，低 = 7 倍");
+        sensBox.setToolTipText("峰谷差门限为噪声标准差的 3 倍、4.5 倍或 7 倍");
         sensBox.addActionListener(e -> { app.prefs.putInt("lpSens", sensBox.getSelectedIndex()); recompute(); });
         EdgeMode.addRow(card, c, 4, "识别灵敏度", sensBox, null);
 
@@ -147,10 +163,10 @@ class LinePairMode extends Mode {
         critBox = new JComboBox<String>(new String[]{"CTF ≥", "对比度 ≥"});
         critBox.setSelectedIndex(app.prefs.getInt("lpCrit", 0));
         critBox.setFocusable(false);
-        critBox.setToolTipText("<html>CTF：各组峰谷差相对最低频组的比值（与 MTF 的口径接近）<br>对比度：(Imax−Imin)/(Imax+Imin)，受暗电流、散射影响</html>");
+        critBox.setToolTipText("<html>CTF = 各组峰谷差 / 参照组峰谷差<br>对比度：(Imax−Imin)/(Imax+Imin)，受暗电流、散射影响</html>");
         thrSpin = new JSpinner(new SpinnerNumberModel(Math.max(1.0, Math.min(90.0, app.prefs.getDouble("lpThr", 10))), 1.0, 90.0, 1.0));
         thrSpin.setEditor(new JSpinner.NumberEditor(thrSpin, "0.#"));
-        thrSpin.setToolTipText("判定标准的阈值：CTF（或对比度）不低于这个百分数的组算作分辨得出");
+        thrSpin.setToolTipText("选定指标达到此阈值即为达标");
         PendingInput.watch(thrSpin, "判定阈值", "%");
         critBox.addActionListener(e -> { app.prefs.putInt("lpCrit", critBox.getSelectedIndex()); reevaluate(); });
         thrSpin.addChangeListener(e -> { app.prefs.putDouble("lpThr", ((Number) thrSpin.getValue()).doubleValue()); reevaluate(); });
@@ -159,7 +175,7 @@ class LinePairMode extends Mode {
         EdgeMode.addRow(card, c, 5, "判定标准", crit, "%");
 
         specField = new JTextField();
-        specField.putClientProperty("JTextField.placeholderText", "选填：卡上各组 lp/mm，如 1, 1.5, 2, 2.5");
+        specField.putClientProperty("JTextField.placeholderText", "lp/mm，例如 1, 1.5, 2, 2.5");
         specField.setToolTipText(SPEC_TIP);
         setSpecApplied(app.prefs.get("lpSpec", ""));
         specField.getDocument().addDocumentListener(new DocumentListener() {
@@ -180,7 +196,7 @@ class LinePairMode extends Mode {
         specField.addPropertyChangeListener("UI", e -> markSpec());            // another theme: its colours
         EdgeMode.addRow(card, c, 6, "标称值", specField, null);
 
-        autoStraighten = new JCheckBox("自动摆正倾斜的线对卡", app.prefs.getBoolean("lpAutoStraighten", true));
+        autoStraighten = new JCheckBox("自动摆正", app.prefs.getBoolean("lpAutoStraighten", true));
         autoStraighten.setOpaque(false);
         autoStraighten.setFocusable(false);
         autoStraighten.setToolTipText("<html>打开图像时检测线对卡相对像素的倾斜角，把画面转正，方便画水平线或框选。<br>"
@@ -204,11 +220,10 @@ class LinePairMode extends Mode {
         card.add(head, BorderLayout.NORTH);
 
         resultCards = new CardLayout();
-        resultBody = new JPanel(resultCards);
+        resultBody = new Widgets.ResultBody(resultCards);
         resultBody.setOpaque(false);
 
-        JLabel empty = Widgets.muted("<html><div style='line-height:1.5'>在左侧线对卡图像上<b>沿线对方向画一条线</b>，横穿要分析的线对组（按住 Shift 保持水平或垂直）。"
-                + "程序会画出灰度剖面，自动识别每组的峰值、谷值灰度并计算对比度。<br><br>线条较长时把线宽调大（例如 20～60 像素），沿线条方向平均可以明显降低噪声。</div></html>");
+        JLabel empty = Widgets.muted("垂直于条纹画线，或框选完整线组。");
         JPanel emptyP = new JPanel(new BorderLayout());
         emptyP.setOpaque(false);
         emptyP.add(empty, BorderLayout.NORTH);
@@ -220,8 +235,8 @@ class LinePairMode extends Mode {
         JPanel tiles = new JPanel(new GridLayout(2, 2, 8, 8));
         tiles.setOpaque(false);
         tLimit = new Widgets.MetricTile("极限分辨率", true);
-        tHighest = new Widgets.MetricTile("可分辨的最高组", false);
-        tCount = new Widgets.MetricTile("识别到的线对组", false);
+        tHighest = new Widgets.MetricTile("最高达标组", false);
+        tCount = new Widgets.MetricTile("识别线组", false);
         tRef = new Widgets.MetricTile("参照组对比度", false);
         tiles.add(tLimit); tiles.add(tHighest); tiles.add(tCount); tiles.add(tRef);
         tiles.setAlignmentX(0);
@@ -238,6 +253,13 @@ class LinePairMode extends Mode {
         errPanel.setOpaque(false);
         resultBody.add(errPanel, "error");
         card.add(resultBody, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new GridLayout(1,2,8,0));
+        actions.setOpaque(false);
+        addBtn.setToolTipText("保存当前判据、分组及结果（Ctrl+S）");
+        addBtn.addActionListener(e -> save());
+        historyBtn.addActionListener(e -> manageHistory());
+        actions.add(historyBtn); actions.add(addBtn);
+        card.add(actions, BorderLayout.SOUTH);
         return card;
     }
 
@@ -263,11 +285,11 @@ class LinePairMode extends Mode {
     private JComponent buildChartCard() {
         Widgets.Card card = new Widgets.Card(new BorderLayout(0, 8));
         card.setBorder(new EmptyBorder(10, 14, 12, 14));
-        JPanel head = new JPanel(new BorderLayout());
+        JPanel head = new Widgets.ChartTools();
         head.setOpaque(false);
         Widgets.Segmented seg = new Widgets.Segmented();
         tabProfile = seg.add("灰度剖面", true);
-        tabCtf = seg.add("对比度曲线 CTF", false);
+        tabCtf = seg.add("CTF 曲线", false);
         tabTable = seg.add("数据表", false);
         ActionListener tl = e -> showTab();
         tabProfile.addActionListener(tl); tabCtf.addActionListener(tl); tabTable.addActionListener(tl);
@@ -338,7 +360,7 @@ class LinePairMode extends Mode {
         toolRect.setSelected(t == ImageViewer.TOOL_RECT);
         widthSpin.setEnabled(t == ImageViewer.TOOL_LINE);
         activate();
-        app.setStatus(t == ImageViewer.TOOL_LINE ? "剖面工具：直线。沿线对方向画线，横穿要分析的组" : "剖面工具：矩形。框选线对区域，程序沿垂直于线条的方向求平均");
+        app.setStatus(t == ImageViewer.TOOL_LINE ? "剖面线应垂直于条纹" : "框选完整线组");
         recompute();
     }
 
@@ -402,14 +424,19 @@ class LinePairMode extends Mode {
 
     @Override void pixelSizeChanged() { reevaluate(); }
 
+    private boolean largeProfile(){
+        if(tool==ImageViewer.TOOL_RECT)return rect!=null && (long)rect.width*rect.height>=400000;
+        return line!=null && line.getP1().distance(line.getP2())*lineWidth>=400000;
+    }
+
     @Override void lineChanged(Line2D.Double l, boolean finished) {
         line = l;
-        if (finished) { liveTimer.stop(); recompute(); } else liveTimer.restart();
+        if (finished) { liveTimer.stop(); recompute(); } else if(!largeProfile()) liveTimer.restart(); else liveTimer.stop();
     }
 
     @Override void roiChanged(Rectangle r, boolean finished) {
         rect = r;
-        if (finished) { liveTimer.stop(); recompute(); } else liveTimer.restart();
+        if (finished) { liveTimer.stop(); recompute(); } else if(!largeProfile()) liveTimer.restart(); else liveTimer.stop();
     }
 
     /** the view was straightened or restored: carry the selection over so it stays on the same spot of the card */
@@ -464,7 +491,37 @@ class LinePairMode extends Mode {
         recompute();
     }
 
-    @Override void save() { app.setStatus("线对卡模式下请用「导出」保存灰度剖面和分组结果"); }
+    List<CardRecord> history() { return Collections.unmodifiableList(history); }
+    void setHistory(List<CardRecord> rows) {
+        history.clear(); history.addAll(rows);
+        updateHistory(); refreshCtfChart();
+    }
+    void manageHistory() {
+        if (history.isEmpty()) {app.setStatus("暂无线对测量记录");return;}
+        if (!app.commitPendingEdits("管理线对历史")) return;
+        new CardHistoryDialog(app,history,this::setHistory).setVisible(true);
+    }
+    private void updateHistory() {
+        historyBtn.setText(history.isEmpty() ? "测量历史" : "测量历史  "+history.size());
+        historyBtn.setEnabled(!history.isEmpty());
+        addBtn.setEnabled(result!=null && !result.groups.isEmpty());
+    }
+    CardRecord snapshot(String name) {
+        return CardRecord.capture(name,app.imageName(),app.frameNote(),app.naming.labels(true),result,
+                px(),criterion(),captureState(false),app.lpViewTransform().angleDeg,app.img.source().sha256());
+    }
+    @Override void save() {
+        if (!app.commitPendingEdits("加入对比")) return;
+        if (result==null || result.groups.isEmpty()) {app.setStatus("请先识别线组");return;}
+        try {
+            java.util.Set<String> taken=new java.util.HashSet<>();
+            for(CardRecord c:history) taken.add(Naming.key(c.name));
+            String label=app.context(app.naming,true,System.currentTimeMillis()).record(app.naming.recordPattern,history.size()+1,null);
+            history.add(snapshot(Naming.unique(label,taken)));
+            updateHistory(); refreshCtfChart();
+            app.setStatus("已加入线对历史 · "+criterion()+" · "+result.limitDisplay()+" "+unit());
+        } catch(IllegalArgumentException e){app.setStatus(e.getMessage());}
+    }
 
     @Override void themeChanged() { refreshAll(); }
 
@@ -483,25 +540,28 @@ class LinePairMode extends Mode {
         edits.clear();
         if (app.img != null) {
             try {
-                Profile p = null;
-                // this mode's own view (straightened or not), also while the edge mode is shown: the line and the
-                // rectangle are in its coordinates (1.4 used the shown view, wrong after a frame change in the edge mode)
                 ViewTransform vt = app.lpViewTransform();
-                if (tool == ImageViewer.TOOL_LINE && line != null && line.getP1().distance(line.getP2()) >= 3)
-                    p = Profile.viewLine(app.img, vt, line.x1, line.y1, line.x2, line.y2, lineWidth);
-                else if (tool == ImageViewer.TOOL_RECT && rect != null && rect.width >= 3 && rect.height >= 3)
-                    p = Profile.viewRect(app.img, vt, rect);
-                if (p != null) {
-                    result = LinePairAnalyzer.analyze(p, SENS[sensBox.getSelectedIndex()]);
-                    LinePairAnalyzer.addSides(result, app.img, vt, app.pixelMm());
+                final resstudio.io.LoadedImage source=app.img;
+                final Line2D l=tool==ImageViewer.TOOL_LINE && line!=null && line.getP1().distance(line.getP2())>=3
+                        ? (Line2D)line.clone() : null;
+                final Rectangle box=tool==ImageViewer.TOOL_RECT && rect!=null && rect.width>=3 && rect.height>=3
+                        ? new Rectangle(rect) : null;
+                final int width=lineWidth;
+                final double pitch=app.pixelMm(), sensitivity=SENS[sensBox.getSelectedIndex()];
+                if (l!=null || box!=null) {
+                    result=WorkDialog.large(app,"线对分析",largeProfile(),
+                            progress -> resstudio.io.Analysis.card(source,vt,l,box,width,sensitivity,pitch,progress));
+                    if (app.img!=source) { result=null;return; }
                 }
+            } catch (java.util.concurrent.CancellationException ex) {
+                error="已取消计算，请重新选择剖面";
             } catch (RuntimeException ex) {
                 error = "计算出错：" + ex;
             }
         }
         if (result != null && refLock != null && !resolveRefLock()) {
             refLock = null;
-            app.setStatus("手动指定的 CTF 参照组在新的剖面里找不到了，已改回自动选择");
+            app.setStatus("手动参照组缺失，已恢复自动选择");
         }
         reevaluate();
     }
@@ -866,7 +926,7 @@ class LinePairMode extends Mode {
             g.refLocked = true;
             double[] c = imagePos(result.profile, g.centre());
             refLock = new double[]{c[0], c[1], g.freqCyc};
-            app.setStatus("已把 " + fmtFreq(g.freq) + " " + unit() + " 组设为 CTF 参照组：其他组的 CTF = 各自峰谷差 ÷ 这一组的峰谷差");
+            app.setStatus("CTF 参照组 · " + fmtFreq(g.freq) + " " + unit());
         }
         reevaluate();
     }
@@ -899,72 +959,56 @@ class LinePairMode extends Mode {
     }
 
     private void refreshResults() {
+        updateHistory();
         warnBox.removeAll();
         critLabel.setText(criterion());
-        tLimit.setCaption("极限分辨率（" + criterion() + "）");
+        tLimit.setCaption("极限分辨率");
         if (result != null && !result.groups.isEmpty()) {
             String u = unit();
             String sub;
             String ratio = result.gapRatioText();
             switch (result.limitType) {
-                case LinePairAnalyzer.LIMIT_BETWEEN: sub = result.limitIsRange ? "区间：两组相差 " + ratio + " 倍" : "相邻两组之间插值"; break;
+                case LinePairAnalyzer.LIMIT_BETWEEN: sub = result.limitIsRange ? "区间：两组相差 " + ratio + " 倍" : "相邻组线性插值"; break;
                 case LinePairAnalyzer.LIMIT_LOWER_UNKNOWN: sub = "下限：更高频的组对比度无法计算"; break;
                 case LinePairAnalyzer.LIMIT_LOWER: sub = "下限：更高频的组未能识别"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_NOT_COVERED: sub = "下限：没看到完整的 " + fmtFreq(result.nextNominal) + " 组"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NOT_COVERED: sub = "下限 · 剖面覆盖不足"; break;
                 case LinePairAnalyzer.LIMIT_LOWER_NYQUIST: sub = "下限：下一组接近奈奎斯特"; break;
                 case LinePairAnalyzer.LIMIT_LOWER_MODULATED: sub = "下限：下一组处仍有峰谷"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_ONE_GROUP: sub = "下限：判断不出下一组位置"; break;
-                case LinePairAnalyzer.LIMIT_LOWER_NOISE: sub = "下限：噪声大，弱的组识别不出"; break;
-                case LinePairAnalyzer.LIMIT_ESTIMATE_NEXT: sub = (result.limitIsRange ? "区间：" : "估计：") + fmtFreq(result.nextNominal) + " 组分辨不出"; break;
-                default: sub = "没有一组达到判定标准";
+                case LinePairAnalyzer.LIMIT_LOWER_ONE_GROUP: sub = "下限 · 下一组位置未知"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NOISE: sub = "下限 · 噪声过高"; break;
+                case LinePairAnalyzer.LIMIT_ESTIMATE_NEXT: sub = (result.limitIsRange ? "区间：" : "估计：") + fmtFreq(result.nextNominal) + " 组未分辨"; break;
+                default: sub = "无达标组";
             }
             tLimit.set(Double.isNaN(result.limit) ? "—" : result.limitDisplay(), Double.isNaN(result.limit) ? "" : u, sub);
             tLimit.setToolTipText(result.limitText(u).isEmpty() ? null : "<html><div style='width:360px'>" + result.limitText(u) + "</div></html>");
-            tHighest.set(fmtFreq(result.highest), Double.isNaN(result.highest) ? "" : u, "能识别出峰谷的最高组");
+            tHighest.set(fmtFreq(result.highestPassing), Double.isNaN(result.highestPassing) ? "" : u,
+                    Double.isNaN(result.highest) ? "无有效线组" : "最高识别 " + fmtFreq(result.highest) + " " + u);
+            tHighest.setToolTipText("最高达标组满足 " + criterion() + "。最高识别组仅要求通过分组检查。");
             tCount.set(String.valueOf(result.groups.size()), "组", String.format(Locale.US, "剖面噪声 σ = %s", fmtGray(result.noise)));
             Group ref = result.reference;
-            tRef.set(ref == null ? "—" : fmt(ref.contrast * 100, 1), ref == null ? "" : "%", ref == null ? "" : (ref.refLocked ? "手动参照 · " : "CTF 参照组 · ") + fmtFreq(ref.freq) + (result.lpUnits ? " lp/mm" : " c/p"));
+            tRef.set(ref == null ? "—" : fmt(ref.contrast * 100, 1), ref == null ? "" : "%", ref == null ? "" : (ref.refLocked ? "手动参照 · " : "自动参照 · ") + fmtFreq(ref.freq) + (result.lpUnits ? " lp/mm" : " c/p"));
             if (!Double.isNaN(estimatedPixelMm)) warnBox.add(estimateBox());
             String nx = fmtFreq(result.nextNominal) + " " + u;
+            String detail = result.limitText(u);
+            String advice = "";
             switch (result.limitType) {
                 case LinePairAnalyzer.LIMIT_ESTIMATE_NEXT:
-                    warnBox.add(MainFrame.info("最高的已测组之后，剖面上有一段完整的灰块（分辨不出的 " + nx + " 组），所以真实极限在 "
-                            + fmtFreq(result.limitLow) + "～" + nx + " 之间（假设 CTF 随频率单调下降）。"
-                            + (result.limitIsRange
-                                ? "两组频率相差 " + result.gapRatioText() + " 倍，超过 " + LinePairAnalyzer.DENSE_RATIO + " 倍：CTF 在这么宽的间隔里明显不是直线，线性插值偏差会很大，所以只给区间。"
-                                : "按该组" + (useCtf() ? " CTF" : "对比度") + "≈0 线性插值得 ≈" + fmtFreq(result.limit) + "（两组相差 " + result.gapRatioText()
-                                  + " 倍）；那一组可能还有一点没被识别出的调制，估计值往往略偏低（" + LinePairAnalyzer.SIM + "中约在 ±7% 以内，不是实测图像的误差保证）。")
-                            + "如果这段灰块其实不是 " + nx + " 组（例如卡上各组排成两排），真实极限可能更高"));
+                    advice = "区间 " + fmtFreq(result.limitLow) + "–" + nx + "。请核对下一组位置"
+                            + (result.limitIsRange ? "，组距过大，仅报区间。" : "，估计假设该组" + (useCtf() ? " CTF" : "对比度") + " ≈ 0。");
                     break;
                 case LinePairAnalyzer.LIMIT_BETWEEN:
-                    if (result.limitIsRange)
-                        warnBox.add(MainFrame.info("达标的 " + fmtFreq(result.limitLow) + " 组与不达标的 " + fmtFreq(result.limitHigh) + " " + u + " 组频率相差 "
-                                + result.gapRatioText() + " 倍，超过 " + LinePairAnalyzer.DENSE_RATIO + " 倍：CTF 在这么宽的间隔里明显不是直线，"
-                                + "线性插值会偏高（模拟中 1.5 倍约 +11%，2 倍可达 +34%），所以只给区间"));
+                    if (result.limitIsRange) advice = "相邻组频率比 " + ratio + " 超过 " + LinePairAnalyzer.DENSE_RATIO + "，仅报区间。";
                     break;
-                case LinePairAnalyzer.LIMIT_LOWER_UNKNOWN:
-                    warnBox.add(MainFrame.info("最后一个达标的组之后的组没有对比度值（剖面含负的灰度值），不知道它们是否达标，只能给出下限；改用 CTF 判定可以得到结果"));
-                    break;
-                case LinePairAnalyzer.LIMIT_LOWER_NOT_COVERED:
-                    warnBox.add(MainFrame.info("最高的已测组之后，剖面上没有看到完整的 " + nx + " 组（分辨不出的组会显示为一段灰度居中的灰块）："
-                            + "剖面可能没覆盖到它、在它中间截断了，或它不在这条剖面上。只能确定极限分辨率不低于最高的已测组；把剖面延长到完整越过更高频的组再看"));
-                    break;
-                case LinePairAnalyzer.LIMIT_LOWER_NYQUIST:
-                    warnBox.add(MainFrame.info("下一组（" + nx + "）接近奈奎斯特频率：采样相位可能把它的调制抹掉，识别不出不代表它不达标，只能给出下限"));
-                    break;
-                case LinePairAnalyzer.LIMIT_LOWER_MODULATED:
-                    warnBox.add(MainFrame.info("最高的已测组之后那一段里还有明显的峰谷，却没能分成一组（可能是线条太少的组，或文字标记）："
-                            + "不能当作分辨不出的 " + nx + " 组，只能给出下限。可以在灰度剖面图上拖动鼠标手动框出那一组"));
-                    break;
-                case LinePairAnalyzer.LIMIT_LOWER_ONE_GROUP:
-                    warnBox.add(MainFrame.info("可用的组少于两个（或各组频率相同），判断不出卡的方向，也就无法判断下一组（" + nx + "）是否在剖面上，只能给出下限"));
-                    break;
-                case LinePairAnalyzer.LIMIT_LOWER_NOISE:
-                    warnBox.add(MainFrame.info(String.format(Locale.US, "剖面噪声较大：%s低于约 %.0f%% 的组识别不出，离判定标准 %.0f%% 太近，没找到 %s 组不代表它不达标，只能给出下限。"
-                            + "加大线宽或多帧平均可以降低噪声", useCtf() ? "CTF " : "对比度", result.detectFloor * 100, threshold() * 100, nx)));
-                    break;
-                default:
+                case LinePairAnalyzer.LIMIT_LOWER_UNKNOWN: advice = "存在负灰度值，请改用 CTF 判定。"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NOT_COVERED: advice = "请延长剖面，使其完整覆盖 " + nx + " 组。"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NYQUIST: advice = nx + " 组接近奈奎斯特频率，采样相位可能掩盖调制。"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_MODULATED: advice = "下一组位置仍有峰谷，请在剖面图中核对分组。"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_ONE_GROUP: advice = "有效频率不足，无法定位下一组。"; break;
+                case LinePairAnalyzer.LIMIT_LOWER_NOISE: advice = "识别门限接近判定阈值。请增大线宽或使用多帧平均。"; break;
+                default: break;
             }
+            if (!advice.isEmpty()) warnBox.add(MainFrame.info(advice));
+            if (!detail.isEmpty()) warnBox.add(MainFrame.details("判定依据", detail));
             Profile pr = result.profile;
             if (pr.viewAngleDeg != 0)
                 warnBox.add(MainFrame.info(String.format(Locale.US, "画面已摆正 %.2f°。剖面直接取原始像素、沿条纹法线投影计算，没有插值（采样间隔 %s 像素）",
@@ -976,12 +1020,12 @@ class LinePairMode extends Mode {
             int excluded = 0;
             for (Group g : result.groups) if (g.excluded()) excluded++;
             if (excluded > 0)
-                warnBox.add(MainFrame.info(excluded + " 组不符合卡上各组的频率顺序（疑似混叠或误识别），没有计入 CTF 参照、极限分辨率和 MTF 估算；分组列表里已标出，确认是误识别可以删除"));
+                warnBox.add(MainFrame.info(excluded + " 组频率顺序异常，已排除。请检查混叠或误识别。"));
             for (String w : result.allWarnings()) warnBox.add(MainFrame.note(w, false));
             String ca = app.img == null ? null : app.img.colorAssumptionNote();
             if (ca != null) warnBox.add(MainFrame.info(ca));
             if (!result.lpUnits && Double.isNaN(estimatedPixelMm))
-                warnBox.add(MainFrame.note("填写像素尺寸后频率以 lp/mm 显示；不知道像素尺寸时，填入卡上的标称值可以反推。", false));
+                warnBox.add(MainFrame.note("未标定，单位为 cycles/pixel。可输入像素尺寸或用标称值标定。", false));
             resultCards.show(resultBody, "result");
         } else if (error != null || (result != null && result.groups.isEmpty())) {
             errPanel.removeAll();
@@ -1028,7 +1072,7 @@ class LinePairMode extends Mode {
         int n = result == null ? 0 : result.groups.size();
         groupCount.setText(n == 0 ? "" : n + " 组");
         if (n == 0) {
-            groupList.add(Widgets.muted("<html><div style='line-height:1.5'>识别出的线对组会列在这里。自动分组不理想时，可以在灰度剖面图上拖动鼠标手动框出一组，或删除多余的组。</div></html>"));
+            groupList.add(Widgets.muted("<html><div style='line-height:1.5'>可在灰度剖面图中拖选并添加线组。</div></html>"));
         } else {
             int i = 0;
             for (final Group g : result.groups) {
@@ -1083,7 +1127,7 @@ class LinePairMode extends Mode {
         ch.setFormats(mm ? "%.3f" : "%.1f", "%.1f");
         if (result == null) {
             ch.setRange(0, 1, 0, 1);
-            ch.setEmptyText(app.img == null ? "打开线对卡图像后，沿线对方向画一条线" : tool == ImageViewer.TOOL_LINE ? "在图像上沿线对方向画一条线" : "在图像上框选线对区域");
+            ch.setEmptyText(app.img == null ? "等待线对卡图像" : tool == ImageViewer.TOOL_LINE ? "等待剖面线" : "等待线对选区");
             ch.repaint();
             return;
         }
@@ -1110,7 +1154,7 @@ class LinePairMode extends Mode {
         double[] yr = ch.autoY(x[0], x[x.length - 1]);
         double pad = (yr[1] - yr[0]) * 0.10;
         ch.setRange(x[0], x[x.length - 1], yr[0], yr[1] + pad);
-        ch.setHint("在图上拖动鼠标可手动框出一组线对");
+        ch.setHint("拖选添加线组");
         ch.setLegend(false);
         ch.repaint();
     }
@@ -1121,7 +1165,11 @@ class LinePairMode extends Mode {
         ch.clear();
         boolean lp = result != null ? result.lpUnits : app.pixelMm() > 0;
         double px = px();
-        ch.setLabels(lp ? "空间频率 (lp/mm)" : "空间频率 (cycles/pixel)", useCtf() ? "CTF / MTF" : "对比度 / MTF");
+        String metric = useCtf() ? "CTF" : "对比度";
+        tabCtf.setText(metric + " 曲线");
+        List<EdgeMode.Curve> overlays = showEdge.isSelected() ? app.edge.curves() : Collections.emptyList();
+        ch.setLabels(lp ? "空间频率 (lp/mm)" : "空间频率 (cycles/pixel)",
+                metric + (showColtman.isSelected() || !overlays.isEmpty() ? " / MTF" : ""));
         ch.setFormats(lp ? "%.2f" : "%.3f", "%.3f");
         double xmax = 0;
         double ymax = 1.1;
@@ -1148,8 +1196,15 @@ class LinePairMode extends Mode {
                 ch.addSeries(s);
             }
         }
-        if (showEdge.isSelected()) {
-            for (EdgeMode.Curve c : app.edge.curves()) {
+        int index=1;
+        for(CardRecord row:history) if(row.visible && row.matches(useCtf(),lp) && row.frequency.length>0) {
+            ch.addSeries(new ChartPanel.Series(row.legend(),row.frequency,row.modulation,
+                    Theme.SERIES[index++%Theme.SERIES.length],1.55f,false).markers(false,6));
+            for(double x:row.frequency)xmax=Math.max(xmax,x);
+            for(double y:row.modulation)ymax=Math.max(ymax,y*1.08);
+        }
+        if (!overlays.isEmpty()) {
+            for (EdgeMode.Curve c : overlays) {
                 double cp = c.pixelMm > 0 ? c.pixelMm : px;
                 if (lp && cp <= 0) continue;
                 // up to that measurement's own Nyquist frequency
@@ -1167,9 +1222,9 @@ class LinePairMode extends Mode {
         double xr = xmax * 1.15;
         if (!Double.isNaN(nyq) && nyq < 2.2 * xmax) xr = Math.max(xr, nyq * 1.04);
         if (!Double.isNaN(nyq)) ch.addMarker(new ChartPanel.Marker(nyq, "奈奎斯特 " + String.format(Locale.US, "%.2f", nyq)));
-        ch.addHRef(new ChartPanel.HRef(threshold(), "阈值 " + fmt(threshold() * 100, 0) + "%", true));
+        ch.addHRef(new ChartPanel.HRef(threshold(), "阈值 " + thresholdText(), true));
         ch.setRange(0, xr, 0, Math.min(ymax, 2.0));
-        ch.setEmptyText("识别出线对组后，这里显示各组对比度随空间频率的变化");
+        ch.setEmptyText("暂无线组数据");
         ch.repaint();
     }
 
@@ -1236,16 +1291,20 @@ class LinePairMode extends Mode {
         b.setEnabled(result != null && !result.groups.isEmpty());
         s.setEnabled(result != null && !result.groups.isEmpty());
         m.add(a); m.add(b); m.addSeparator(); m.add(c); m.add(s);
+        JMenuItem cards = new JMenuItem("线对测量历史（CSV）…");
+        cards.setEnabled(!history.isEmpty());
+        cards.addActionListener(e -> CardHistoryDialog.export(app,history));
+        m.add(cards);
     }
 
     private void exportCsv(boolean profile) {
         if (!app.commitPendingEdits("导出")) return;
         if (result == null) return;
-        File f = app.chooseSave(profile ? "导出灰度剖面" : "导出线对分组结果", app.baseName() + (profile ? "_灰度剖面.csv" : "_线对分组.csv"), ".csv");
+        File f = app.chooseSave(profile ? "导出灰度剖面" : "导出线对分组结果", app.exportName(true, profile ? "灰度剖面" : "线对分组", ".csv"), ".csv");
         if (f == null) return;
         try {
-            if (profile) Exporter.profileCsv(f, result, px(), app.imageName());
-            else Exporter.groupsCsv(f, result, px(), app.imageName(), criterion());
+            if (profile) Exporter.profileCsv(f, result, px(), app.imageName(), app.naming.labels(true));
+            else Exporter.groupsCsv(f, result, px(), app.imageName(), criterion(), app.naming.labels(true));
             app.setStatus("已导出 " + f.getAbsolutePath());
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(app, "导出失败：" + ex.getMessage(), "导出失败", JOptionPane.ERROR_MESSAGE);
@@ -1255,12 +1314,12 @@ class LinePairMode extends Mode {
     private void exportPng() {
         if (!app.commitPendingEdits("导出图表")) return;
         ChartPanel ch = tabCtf.isSelected() ? ctfChart : profileChart;
-        if (ch.isEmpty()) { app.setStatus("图表为空，没有可导出的内容"); return; }
-        File f = app.chooseSave("导出图表", app.baseName() + (tabCtf.isSelected() ? "_CTF.png" : "_灰度剖面.png"), ".png");
+        if (ch.isEmpty()) { app.setStatus("暂无可导出的曲线"); return; }
+        File f = app.chooseSave("导出图表", app.exportName(true, tabCtf.isSelected() ? "CTF" : "灰度剖面", ".png"), ".png");
         if (f == null) return;
         try {
-            ImageIO.write(ch.toImage(900, 560, 2.0, chartCaption()), "png", f);
-            app.setStatus("已导出 " + f.getAbsolutePath() + "（浅色背景，图下附图像、像素尺寸、极限分辨率的得出方式和警告）");
+            ExportFiles.png(f, ch.toImage(900, 560, 2.0, chartCaption()));
+            app.setStatus("已导出 " + f.getAbsolutePath());
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(app, "导出失败：" + ex.getMessage(), "导出失败", JOptionPane.ERROR_MESSAGE);
         }
@@ -1272,7 +1331,14 @@ class LinePairMode extends Mode {
      */
     List<String> chartCaption() {
         List<String> cap = new ArrayList<String>();
-        if (result != null) cap.addAll(Exporter.lpCaption(result, px(), app.imageName(), criterion()));
+        if (result != null) {
+            cap.addAll(Exporter.lpCaption(result, px(), app.imageName(), criterion()));
+            String labels = app.naming.labels(true).describe();
+            if (!labels.isEmpty()) cap.add(1, labels);
+        }
+        if (tabCtf.isSelected()) for(CardRecord r:history)
+            if(r.visible && r.matches(useCtf(),result!=null?result.lpUnits:app.pixelMm()>0) && r.frequency.length>0)
+                cap.add(r.legend()+" · "+r.image+" · "+r.frame+" · "+r.limit+" "+r.unit+" · "+r.kind+" · 参照 "+r.reference+" "+r.unit+"  "+r.notes);
         if (tabCtf.isSelected() && showEdge.isSelected()) {
             boolean lp = result != null ? result.lpUnits : app.pixelMm() > 0;
             List<EdgeMode.Curve> cs = new ArrayList<EdgeMode.Curve>();
@@ -1282,6 +1348,7 @@ class LinePairMode extends Mode {
                 for (EdgeMode.Curve c : cs) {
                     boolean conv = lp && !(c.pixelMm > 0);
                     cap.addAll(Exporter.curveCaption(conv ? c.name + "（按当前像素尺寸换算）" : c.name, c.result, c.image, conv, c.source));
+                    if (!c.labels.isEmpty()) cap.add("　" + c.labels);
                 }
             }
         }
@@ -1290,9 +1357,11 @@ class LinePairMode extends Mode {
 
     @Override void copySummary() {
         if (!app.commitPendingEdits("复制结果摘要")) return;
-        if (result == null || result.groups.isEmpty()) { app.setStatus("还没有结果可以复制"); return; }
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(Exporter.lpSummary(result, px(), app.imageName(), criterion())), null);
-        app.setStatus("结果摘要已复制到剪贴板");
+        if (result == null || result.groups.isEmpty()) { app.setStatus("暂无可复制的结果"); return; }
+        String names = app.naming.labels(true).describe();
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(
+                (names.isEmpty() ? "" : names + "\n") + Exporter.lpSummary(result, px(), app.imageName(), criterion())), null);
+        app.setStatus("已复制结果摘要");
     }
 
     // ------------------------------------------------------------------ table

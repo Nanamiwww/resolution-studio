@@ -8,7 +8,12 @@ import resstudio.core.Measurement;
 import resstudio.core.Provenance;
 
 import java.io.*;
-import java.nio.charset.Charset;
+import resstudio.core.Naming;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -24,10 +29,25 @@ import java.util.Locale;
 public final class Exporter {
     private Exporter() {}
 
-    private static PrintWriter open(File f) throws IOException {
-        OutputStream os = new FileOutputStream(f);
+    interface CsvBody { void write(PrintWriter w) throws IOException; }
+
+    private static void csv(OutputStream os, CsvBody body) throws IOException {
         os.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
-        return new PrintWriter(new OutputStreamWriter(os, Charset.forName("UTF-8")));
+        PrintWriter w = new PrintWriter(new OutputStreamWriter(os, StandardCharsets.UTF_8));
+        body.write(w);
+        if (w.checkError()) throw new IOException("CSV 写入失败，请检查磁盘空间与目标位置");
+    }
+
+    private static void save(File file, CsvBody body) throws IOException {
+        ExportFiles.write(file, out -> csv(out, body));
+    }
+
+    private static void labels(PrintWriter w, Naming.Labels v) {
+        if (v == null) return;
+        if (!v.project.isEmpty()) w.println("# 项目," + q(v.project));
+        if (!v.sample.isEmpty()) w.println("# 样品," + q(v.sample));
+        if (!v.condition.isEmpty()) w.println("# 条件," + q(v.condition));
+        if (!v.region.isEmpty()) w.println("# 区域," + q(v.region));
     }
 
     private static String n(double v, int dec) {
@@ -37,7 +57,11 @@ public final class Exporter {
     /** one CSV field: quoted when it holds a comma, quote or line break */
     static String q(String s) {
         if (s == null) return "";
-        if (s.indexOf(',') < 0 && s.indexOf('"') < 0 && s.indexOf('\n') < 0) return s;
+        // A label must remain text when opened in a spreadsheet. Keep signed numerical columns numeric.
+        String t = s.trim();
+        if (!t.isEmpty() && "=+-@".indexOf(t.charAt(0)) >= 0
+                && !t.matches("[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")) s = "'" + s;
+        if (s.indexOf(',') < 0 && s.indexOf('"') < 0 && s.indexOf('\n') < 0 && s.indexOf('\r') < 0) return s;
         return '"' + s.replace("\"", "\"\"") + '"';
     }
 
@@ -93,6 +117,8 @@ public final class Exporter {
         else if (r.veryFewPhases()) s.add("亚像素采样严重不足");
         else if (r.clusteredPhases()) s.add("倾角接近整齐斜率");
         else if (r.sparsePhases()) s.add("亚像素采样偏少");
+        boolean high20=r.mtf20>=0.5, high10=r.mtf10>=0.5;
+        if(high20 || high10) s.add((high20&&high10?"MTF20、MTF10":high20?"MTF20":"MTF10")+" ≥ 奈奎斯特频率");
         boolean sat = false, noise = false, steep = false, missing = false;
         for (String w : r.warnings) {
             sat |= w.contains("饱和");
@@ -174,29 +200,47 @@ public final class Exporter {
     }
 
     public static void mtfCsv(File f, MTFResult r, MTFSettings s, String image, java.awt.Rectangle roi) throws IOException {
-        PrintWriter w = open(f);
+        mtfCsv(f, r, s, image, roi, null);
+    }
+
+    public static void mtfCsv(File f, MTFResult r, MTFSettings s, String image, java.awt.Rectangle roi, Naming.Labels names) throws IOException {
+        save(f, w -> mtfCsv(w, r, s, image, roi, names));
+    }
+
+    static void mtfCsv(PrintWriter w, MTFResult r, MTFSettings s, String image, java.awt.Rectangle roi, Naming.Labels names) throws IOException {
         header(w, r, s, image, roi);
+        labels(w, names);
         w.println(r.hasPixelSize() ? "频率 (cycles/pixel),频率 (lp/mm),MTF" : "频率 (cycles/pixel),MTF");
         for (int i = 0; i < r.freq.length; i++) {
             if (r.hasPixelSize()) w.println(n(r.freq[i], 4) + "," + n(r.toLpMm(r.freq[i]), 4) + "," + n(r.mtf[i], 6));
             else w.println(n(r.freq[i], 4) + "," + n(r.mtf[i], 6));
         }
-        w.close();
     }
 
     public static void esfLsfCsv(File f, MTFResult r, MTFSettings s, String image, java.awt.Rectangle roi) throws IOException {
-        PrintWriter w = open(f);
+        esfLsfCsv(f, r, s, image, roi, null);
+    }
+
+    public static void esfLsfCsv(File f, MTFResult r, MTFSettings s, String image, java.awt.Rectangle roi, Naming.Labels names) throws IOException {
+        save(f, w -> esfLsfCsv(w, r, s, image, roi, names));
+    }
+
+    static void esfLsfCsv(PrintWriter w, MTFResult r, MTFSettings s, String image, java.awt.Rectangle roi, Naming.Labels names) throws IOException {
         header(w, r, s, image, roi);
+        labels(w, names);
         w.println("距刃边距离 (pixel)" + (r.hasPixelSize() ? ",距刃边距离 (mm)" : "") + ",ESF,LSF (归一化)");
         for (int i = 0; i < r.esf.length; i++) {
             double x = r.lsfX[i];
             w.println(n(x, 4) + (r.hasPixelSize() ? "," + n(x * r.pixelSizeMm, 5) : "") + "," + n(r.esf[i], 4) + "," + n(r.lsf[i], 6));
         }
-        w.close();
     }
 
     public static void compareCsv(File f, List<Measurement> list) throws IOException {
-        PrintWriter w = open(f);
+        if (list.isEmpty()) throw new IOException("没有可导出的对比记录");
+        save(f, w -> compareCsv(w, list));
+    }
+
+    private static void compareCsv(PrintWriter w, List<Measurement> list) throws IOException {
         Provenance p0 = list.isEmpty() ? null : list.get(0).result.prov;
         w.println("# " + program(p0) + " 刃边法多次测量对比");
         w.println("# 导出时间," + now());
@@ -238,42 +282,115 @@ public final class Exporter {
             warn.append(',').append(q(m.result.warnings.isEmpty() ? "无" : String.join("；", m.result.warnings)));
             head.append(',').append(q(m.name));
         }
-        w.println(meta); w.println(status); w.println(img); w.println(file); w.println(sha); w.println(check);
+        w.println(meta);
+        String[] keys = {"项目", "样品", "条件", "区域", "选区 (x y 宽 高)"};
+        for (int i = 0; i < keys.length; i++) {
+            w.print("# " + keys[i]);
+            for (Measurement m : list) {
+                String[] fields = {m.project, m.sample, m.condition, m.region,
+                        m.roi.x + " " + m.roi.y + " " + m.roi.width + " " + m.roi.height};
+                w.print("," + q(fields[i]));
+            }
+            w.println();
+        }
+        w.println(status); w.println(img); w.println(file); w.println(sha); w.println(check);
         w.println(frame); w.println(px); w.println(src); w.println(m20); w.println(m10); w.println(rot);
         w.println(col); w.println(val); w.println(info); w.println(warn);
         w.println(head);
         double[] grid = list.get(0).result.freq;
         for (int i = 0; i < grid.length; i++) {
             StringBuilder sb = new StringBuilder(n(grid[i], 4));
-            for (Measurement m : list) sb.append(',').append(n(m.result.mtfAt(grid[i]), 6));
+            for (Measurement m : list) {
+                MTFResult r = m.result;
+                // Avoid a fresh linear interpolation search for every aligned sample.
+                double value = i < r.freq.length && r.freq[i] == grid[i] ? r.mtf[i] : r.mtfAt(grid[i]);
+                sb.append(',').append(n(value, 6));
+            }
             w.println(sb);
         }
-        w.close();
     }
 
     public static void repeatCsv(File f, List<Measurement> records) throws IOException {
-        try (PrintWriter out = open(f)) {
-            resstudio.core.Repeatability.Tables t=resstudio.core.Repeatability.tables(records);
-            out.println("# 逐 ROI 统计。按样品、方向、单位、方法和颜色处理分组；标准差采用 n−1。");
-            repeatRow(out, resstudio.core.Repeatability.SUMMARY);
-            for (String[] row : t.rois) repeatRow(out,row);
-            out.println();
-            out.println("# 每个来源及帧内的 ROI 统计。");
-            repeatRow(out, resstudio.core.Repeatability.PER_FRAME);
-            for (String[] row:t.frames) repeatRow(out,row);
-            out.println();
-            out.println("# 来源及帧间统计。每个来源及帧的均值权重相同；单帧和全帧平均分组。无采集标识或文件 SHA-256 的记录仅进入逐 ROI 表。");
-            repeatRow(out, resstudio.core.Repeatability.SUMMARY);
-            for (String[] row:t.betweenFrames) repeatRow(out,row);
-            out.println();
-            out.println("# 原始明细。标准法严重缺相位或相位聚集，及实验性旋转达到 0.35 cycles/pixel 的阈值只保留明细，未计入有效 n。");
-            repeatRow(out, resstudio.core.Repeatability.DETAIL);
-            for (Measurement m : records) repeatRow(out, resstudio.core.Repeatability.detail(m,edgeStatus(m.result)));
-            if (out.checkError()) throw new IOException("重复测量 CSV 写入失败");
-        }
+        save(f, w -> repeatCsv(w, records));
     }
 
-    private static void repeatRow(PrintWriter w, String[] row) {
+    private static void repeatCsv(PrintWriter out, List<Measurement> records) {
+        resstudio.core.Repeatability.Tables t=resstudio.core.Repeatability.tables(records);
+        out.println("# 逐 ROI 统计。按项目、样品、条件、方向、单位、方法、颜色和采集类型分组；标准差采用 n−1。");
+        repeatRow(out, resstudio.core.Repeatability.SUMMARY);
+        for (String[] row : t.rois) repeatRow(out,row);
+        out.println();
+        out.println("# 每个来源及帧内的 ROI 统计。");
+        repeatRow(out, resstudio.core.Repeatability.PER_FRAME);
+        for (String[] row:t.frames) repeatRow(out,row);
+        out.println();
+        out.println("# 来源及帧间统计。每个来源及帧的均值权重相同；单帧和全帧平均分组。无采集标识或文件 SHA-256 的记录仅进入逐 ROI 表。");
+        repeatRow(out, resstudio.core.Repeatability.SUMMARY);
+        for (String[] row:t.betweenFrames) repeatRow(out,row);
+        out.println();
+        out.println("# 原始明细。标准法严重缺相位或相位聚集，及实验性旋转达到 0.35 cycles/pixel 的阈值只保留明细，未计入有效 n。");
+        repeatRow(out, resstudio.core.Repeatability.DETAIL);
+        for (Measurement m : records) repeatRow(out, resstudio.core.Repeatability.detail(m,edgeStatus(m.result)));
+    }
+
+    static void entry(ZipOutputStream zip, String name, CsvBody body) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        csv(zip, body);
+        zip.closeEntry();
+    }
+
+    /** One atomic package. Names are leaf components even when a label contains path separators. */
+    public static void bundle(File file, List<Measurement> records) throws IOException {
+        if (records.isEmpty()) throw new IOException("没有可打包的对比记录");
+        ExportFiles.write(file, out -> {
+            try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+                Set<String> used = new HashSet<>();
+                List<String[]> index = new ArrayList<>();
+                index.add(new String[]{"记录","项目","样品","条件","区域","图像","帧（0 为平均）","来源","SHA-256","核对状态","质量状态","MTF 文件","ESF / LSF 文件"});
+                for (Measurement m : records) {
+                    String base = "曲线/" + Naming.unique(Naming.safeStem(m.name), used);
+                    String mtf = base + "_MTF.csv", spread = base + "_ESF_LSF.csv";
+                    String[] src = sourceFields(m);
+                    entry(zip, mtf, w -> {
+                        w.println("# 记录," + q(m.name));
+                        mtfCsv(w, m.result, m.settings, m.imageName, m.roi, m.labels());
+                    });
+                    MTFResult r = m.result;
+                    boolean complete = r.esf != null && r.lsfX != null && r.lsf != null && r.esf.length > 0
+                            && r.esf.length == r.lsfX.length && r.esf.length == r.lsf.length;
+                    if (complete) entry(zip, spread, w -> {
+                        w.println("# 记录," + q(m.name));
+                        esfLsfCsv(w, r, m.settings, m.imageName, m.roi, m.labels());
+                    });
+                    index.add(new String[]{m.name, m.project, m.sample, m.condition, m.region, m.imageName,
+                            m.sourceFrame < 0 ? "" : Integer.toString(m.sourceFrame),
+                            src[0], src[1], src[2], edgeStatus(r), mtf, complete ? spread : "无完整数据"});
+                }
+                entry(zip, "记录清单.csv", w -> index.forEach(row -> repeatRow(w, row)));
+                entry(zip, "MTF对比.csv", w -> compareCsv(w, records));
+                entry(zip, "重复测量.csv", w -> repeatCsv(w, records));
+            }
+        });
+    }
+
+    public static void historyCsv(File f, List<CardRecord> rows) throws IOException {
+        save(f, out -> {
+            repeatRow(out,new String[]{"记录","时间","图像","帧","项目","样品","条件","区域","判据","结果","单位","判定类型","最高识别","最高达标","参照组","剖面","提示","SHA-256"});
+            for(CardRecord r:rows) repeatRow(out,new String[]{r.name,r.text("time"),r.image,r.frame,r.text("project"),r.text("sample"),
+                    r.text("condition"),r.text("region"),r.criterion,r.limit,r.unit,r.kind,n(r.highest,6),n(r.passing,6),r.reference,r.geometry(),r.notes,r.text("sha256")});
+            out.println();
+            repeatRow(out,new String[]{"记录","频率","单位","CTF","对比度","计入","参照","手动分组","标称频率 (lp/mm)","手动标称","峰谷差","起点 (px)","终点 (px)","备注"});
+            for(CardRecord r:rows) for(Object p:r.points()){
+                java.util.Map<String,Object> g=Json.obj(p);
+                repeatRow(out,new String[]{r.name,n(Json.num(g,"f"),6),r.unit,n(Json.num(g,"ctf"),6),n(Json.num(g,"contrast"),6),
+                        Json.bool(g,"excluded",false)?"否":"是",Json.bool(g,"reference",false)?"是":"否",Json.bool(g,"manual",false)?"是":"否",
+                        n(Json.num(g,"nominal"),6),Json.bool(g,"anchor",false)?"是":"否",n(Json.num(g,"swing"),6),
+                        n(Json.num(g,"start"),4),n(Json.num(g,"end"),4),Json.str(g,"note")});
+            }
+        });
+    }
+
+    static void repeatRow(PrintWriter w, String[] row) {
         for (int i = 0; i < row.length; i++) {
             if (i > 0) w.print(',');
             w.print(q(row[i] == null ? "" : row[i]));
@@ -337,7 +454,7 @@ public final class Exporter {
     public static String lpStatus(LinePairAnalyzer.Result r) {
         List<String> s = new ArrayList<String>();
         String k = r.limitKind();
-        s.add(k.isEmpty() ? "没有达标的组" : "极限分辨率为" + k + ("插值".equals(k) ? "（直接测量）" : ""));
+        s.add(k.isEmpty() ? "无达标组" : "极限分辨率为" + k);
         if (r.prov != null && r.prov.pixelUnconfirmed && r.lpUnits) s.add("像素尺寸未确认");
         if (r.prov != null && r.prov.colorAssumption != null) s.add(r.prov.colorAssumption);
         int excluded = 0;
@@ -385,8 +502,16 @@ public final class Exporter {
     }
 
     public static void profileCsv(File f, LinePairAnalyzer.Result r, double pixelMm, String image) throws IOException {
-        PrintWriter w = open(f);
+        profileCsv(f, r, pixelMm, image, null);
+    }
+
+    public static void profileCsv(File f, LinePairAnalyzer.Result r, double pixelMm, String image, Naming.Labels names) throws IOException {
+        save(f, w -> profileCsv(w, r, pixelMm, image, names));
+    }
+
+    static void profileCsv(PrintWriter w, LinePairAnalyzer.Result r, double pixelMm, String image, Naming.Labels names) throws IOException {
         lpHeader(w, r, pixelMm, image, "线对卡灰度剖面");
+        labels(w, names);
         notes(w, null, r.allWarnings());
         w.println("位置 (pixel)" + (pixelMm > 0 ? ",位置 (mm)" : "") + ",灰度值,所属分组");
         double[] pos = r.profile.pos, val = r.profile.val;
@@ -398,7 +523,6 @@ public final class Exporter {
             }
             w.println(n(pos[i], 2) + (pixelMm > 0 ? "," + n(pos[i] * pixelMm, 4) : "") + "," + n(val[i], 3) + "," + grp);
         }
-        w.close();
     }
 
     /** "≥2.000", "≈2.449", "3.120", "2.000～4.000" */
@@ -415,10 +539,20 @@ public final class Exporter {
     }
 
     public static void groupsCsv(File f, LinePairAnalyzer.Result r, double pixelMm, String image, String criterion) throws IOException {
-        PrintWriter w = open(f);
+        groupsCsv(f, r, pixelMm, image, criterion, null);
+    }
+
+    public static void groupsCsv(File f, LinePairAnalyzer.Result r, double pixelMm, String image, String criterion, Naming.Labels names) throws IOException {
+        save(f, w -> groupsCsv(w, r, pixelMm, image, criterion, names));
+    }
+
+    static void groupsCsv(PrintWriter w, LinePairAnalyzer.Result r, double pixelMm, String image, String criterion, Naming.Labels names) throws IOException {
         lpHeader(w, r, pixelMm, image, "线对卡分组结果");
+        labels(w, names);
         String u = r.lpUnits ? "lp/mm" : "cycles/pixel";
         w.println("# 判定标准," + q(criterion));
+        w.println("# 最高达标组 (" + u + ")," + n(r.highestPassing, 4));
+        w.println("# 最高识别组（未排除，" + u + "）," + n(r.highest, 4));
         w.println("# 极限分辨率 (" + u + ")," + limitValue(r, 3));
         if (!Double.isNaN(r.limit)) w.println("# 极限分辨率的类型," + r.limitKind());
         if (!Double.isNaN(r.limitLow) && !Double.isNaN(r.limitHigh))
@@ -426,8 +560,8 @@ public final class Exporter {
         String kind = r.limitText(u);
         if (!kind.isEmpty()) w.println("# 极限分辨率的得出方式," + q(kind));
         if (r.limitType == LinePairAnalyzer.LIMIT_ESTIMATE_NEXT)
-            w.println("# 假设," + q("按卡上标称值，" + n(r.nextNominal, 2) + " " + u + " 组在剖面上但识别不出（对比度低于识别门限），CTF 随频率单调下降；"
-                    + "如果那段灰块其实不是这一组（例如卡上各组排成两排），真实极限可能更高"));
+            w.println("# 假设," + q("按卡上标称值，" + n(r.nextNominal, 2) + " " + u + " 组在剖面上但未分辨，" + (r.byContrast ? "对比度" : "CTF") + " 随频率单调下降。"
+                    + "若平坦段未对应目标组，估计可能偏低。"));
         w.println("# CTF 参照组," + q(referenceText(r, u)));
         if (!Double.isNaN(r.detectFloor)) w.println("# 识别门限 (" + (criterion.startsWith("CTF") ? "CTF" : "对比度") + ")," + n(r.detectFloor, 4));
         notes(w, null, r.allWarnings());
@@ -440,7 +574,6 @@ public final class Exporter {
                     + "," + n(g.swing, 2) + "," + n(g.snr, 1) + "," + n(g.contrast, 4) + "," + n(g.ctf, 4) + "," + n(g.mtfColtman, 4)
                     + "," + (g.excluded() ? "否" : "是") + "," + (g == r.reference ? "是" : "") + "," + (g.manual ? "是" : "") + "," + q(g.noteText()));
         }
-        w.close();
     }
 
     public static String lpSummary(LinePairAnalyzer.Result r, double pixelMm, String image, String criterion) {
@@ -464,7 +597,9 @@ public final class Exporter {
             if (!kind.isEmpty()) sb.append("（").append(kind).append("）");
             sb.append('\n');
         }
-        if (!Double.isNaN(r.highest)) sb.append("可分辨的最高组：").append(n(r.highest, 2)).append(' ').append(u).append('\n');
+        sb.append("最高达标组（").append(criterion).append("）")
+                .append(Double.isNaN(r.highestPassing) ? "无" : n(r.highestPassing, r.lpUnits ? 2 : 3) + " " + u).append('\n');
+        if (!Double.isNaN(r.highest)) sb.append("最高识别组（未排除） ").append(n(r.highest, r.lpUnits ? 2 : 3)).append(' ').append(u).append('\n');
         if (r.reference != null) sb.append("CTF 参照组：").append(referenceText(r, u)).append('\n');
         sb.append("各组（频率 / 峰值 / 谷值 / 对比度 / CTF）：\n");
         for (LinePairAnalyzer.Group g : r.groups)
@@ -490,6 +625,8 @@ public final class Exporter {
         if (p != null && p.color != null) l.add("颜色处理：" + p.color);
         if (p != null && p.values != null) l.add("数值换算：" + p.values);
         if (r.spec.length > 0) l.add("卡上标称值（实际采用）：" + LinePairAnalyzer.listText(r.spec) + " lp/mm");
+        if (!r.groups.isEmpty()) l.add("最高达标组（" + criterion + "）" +
+                (Double.isNaN(r.highestPassing) ? "无" : n(r.highestPassing, r.lpUnits ? 2 : 3) + " " + u));
         if (!Double.isNaN(r.limit)) {
             String kind = r.limitText(u);
             l.add("极限分辨率（" + criterion + "）：" + r.limitDisplay() + " " + u + (kind.isEmpty() ? "" : "（" + kind + "）")

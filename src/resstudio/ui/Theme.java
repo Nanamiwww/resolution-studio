@@ -22,12 +22,12 @@ public final class Theme {
             new Color(0xD6336C), new Color(0x1098AD), new Color(0xF59F00), new Color(0x5C7CFA)
     };
 
-    public static Color accent() { return dark ? new Color(0x5B8DEF) : new Color(0x2563EB); }
+    public static Color accent() { return dark ? new Color(0x78AEFF) : new Color(0x2458D4); }
     public static Color bg() { return dark ? new Color(0x1E1F22) : new Color(0xF4F5F7); }
     public static Color card() { return dark ? new Color(0x2A2C30) : Color.WHITE; }
     public static Color cardBorder() { return dark ? new Color(0x393B40) : new Color(0xE3E5E8); }
     public static Color text() { return dark ? new Color(0xDFE1E5) : new Color(0x1F2328); }
-    public static Color muted() { return dark ? new Color(0x8C9099) : new Color(0x6B7280); }
+    public static Color muted() { return dark ? new Color(0xADB4C1) : new Color(0x586277); }
     public static Color viewerBg() { return dark ? new Color(0x141517) : new Color(0x2B2D31); }
     public static Color warnBg() { return dark ? new Color(0x3D3320) : new Color(0xFFF8E6); }
     public static Color warnFg() { return dark ? new Color(0xF2C46D) : new Color(0x8A5A00); }
@@ -59,7 +59,7 @@ public final class Theme {
         c.grid = d ? new Color(0x3A3D42) : new Color(0xECEEF1);
         c.axis = d ? new Color(0x5A5E66) : new Color(0xB8BDC5);
         c.text = d ? new Color(0xC9CCD1) : new Color(0x374151);
-        c.muted = d ? new Color(0x8C9099) : new Color(0x6B7280);
+        c.muted = d ? new Color(0xADB4C1) : new Color(0x586277);
         c.refLine = d ? new Color(0x4C5058) : new Color(0xC9CED6);
         c.tooltipBg = d ? new Color(0x34363B) : Color.WHITE;
         c.tooltipBorder = d ? new Color(0x4A4D53) : new Color(0xD8DBE0);

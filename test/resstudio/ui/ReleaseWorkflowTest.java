@@ -98,6 +98,7 @@ public class ReleaseWorkflowTest {
     static void inspectStack(MainFrame f) {
         check("ImageJ 当前第 3 帧的灰度",f.img.getFrame()==3 && f.img.value(0,0)==30);
         Line2D.Double line=f.lp.lineForTest();
+        check("导入 ImageJ 直线选区后保留剖面",line != null && f.viewer.getLine() != null);
         check("ImageJ 宽度 1 和像素中心坐标",f.lp.lineWidthForTest()==1 && line.x1==12.5 && line.y1==21.5 && line.x2==103.5);
     }
     static void answer(String label,Runnable action) {
@@ -192,11 +193,17 @@ public class ReleaseWorkflowTest {
                 resstudio.App.main(new String[0]);
                 event(()->{ MainFrame standalone=window(); check("独立程序入口来自发布 JAR",
                         standalone.getTitle().contains("Resolution Studio") && resstudio.App.class.getProtectionDomain().getCodeSource().getLocation().toString().endsWith("Resolution-Studio.jar"));
-                    standalone.dispose(); return null; });
+                    return null; });
+                MainFrame standalone=event(ReleaseWorkflowTest::window);
+                NamingWorkflowTest.run(standalone, samples, new File(args[1]));
+                StudioWorkflowTest.run(standalone,samples,new File(args[1]));
+                event(()->{ standalone.dispose(); return null; });
                 System.out.println("Swing 独立程序 "+passed+" 项通过"); System.exit(0);
             }
             event(()->{
-                WindowManager.setTempCurrentImage(stack(false));
+                ImagePlus source=stack(false);
+                WindowManager.setTempCurrentImage(source);
+                check("插件启动前 ImageJ 当前图像含直线选区",WindowManager.getCurrentImage()==source && source.getRoi() instanceof Line);
                 PlugIn plugin=(PlugIn)Class.forName("Resolution_Studio").getDeclaredConstructor().newInstance();
                 check("插件来自实际插件 JAR",plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toString().endsWith("Resolution_Studio.jar"));
                 plugin.run(""); return null;

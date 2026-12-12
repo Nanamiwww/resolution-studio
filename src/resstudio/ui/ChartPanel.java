@@ -152,16 +152,28 @@ public class ChartPanel extends JComponent {
                 while (!rest.isEmpty()) {
                     String prefix = first ? "" : "    ";
                     int avail = w - 28 - fm.stringWidth(prefix);
-                    int n = rest.length();
-                    while (n > 1 && textWidth(rest.substring(0, n), f, fm, frc) > avail) n--;
+                    int n = Math.min(rest.length(), Math.max(1, avail));
+                    if (textWidth(rest.substring(0, n), f, fm, frc) > avail) {
+                        int lo = 1, hi = n;
+                        while (lo < hi) {
+                            int mid = (lo + hi + 1) / 2;
+                            if (textWidth(rest.substring(0, mid), f, fm, frc) <= avail) lo = mid;
+                            else hi = mid - 1;
+                        }
+                        n = lo;
+                    }
                     if (n < rest.length()) n = breakAt(rest, n);
+                    if (n < rest.length() && Character.isLowSurrogate(rest.charAt(n))) n += n > 1 ? -1 : 1;
                     lines.add(prefix + rest.substring(0, n));
                     rest = rest.substring(n).trim();
                     first = false;
                 }
             }
+            mg.dispose();
         }
         int extra = lines.isEmpty() ? 0 : 10 + 16 * lines.size();
+        if ((long)(w * s) * (long)((h + extra) * s) > Math.min(60000000L, Runtime.getRuntime().maxMemory() / 12))
+            throw new IllegalArgumentException("图注过长，请减少可见曲线或分批导出。");
         BufferedImage im = new BufferedImage((int) (w * s), (int) ((h + extra) * s), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = im.createGraphics();
         g.scale(s, s);
@@ -383,10 +395,14 @@ public class ChartPanel extends JComponent {
         // legend
         List<Series> leg = new ArrayList<Series>();
         for (Series s : series) if (s.legend) leg.add(s);
-        if (legend && leg.size() > 1) {
+        if (legend && leg.size() > 1 && pw > 138 && ph > 76) {
+            int max = Math.max(2, (ph - 42) / 18);
+            int shown = leg.size() <= max ? leg.size() : max - 1;
+            String more = "另有 " + (leg.size() - shown) + " 条曲线";
             int lw = 0;
-            for (Series s : leg) lw = Math.max(lw, fm.stringWidth(s.name));
-            int bw = lw + 38, bh = leg.size() * 18 + 10;
+            for (int j = 0; j < shown; j++) lw = Math.max(lw, fm.stringWidth(leg.get(j).name));
+            if (shown < leg.size()) lw = Math.max(lw, fm.stringWidth(more));
+            int bw = Math.min(lw + 38, pw / 2), bh = Math.min(max, leg.size()) * 18 + 10;
             double bx = L + pw - bw - 8, by = T + 22;
             g.setColor(Theme.alpha(c.tooltipBg, 235));
             g.fill(new RoundRectangle2D.Double(bx, by, bw, bh, 10, 10));
@@ -395,6 +411,7 @@ public class ChartPanel extends JComponent {
             g.draw(new RoundRectangle2D.Double(bx, by, bw, bh, 10, 10));
             int i = 0;
             for (Series s : leg) {
+                if (i == shown) break;
                 double yy = by + 14 + i * 18;
                 g.setColor(s.color);
                 if (s.line) {
@@ -404,8 +421,12 @@ public class ChartPanel extends JComponent {
                 }
                 if (s.markers) { g.setStroke(new BasicStroke(1.8f)); g.draw(new Ellipse2D.Double(bx + 14, yy - 7, 6, 6)); }
                 g.setColor(c.text);
-                drawText(g, s.name, g.getFont(), (float) bx + 31, (float) yy);   // names hold file names: any character
+                drawText(g, fitName(s.name, fm, bw - 38), g.getFont(), (float) bx + 31, (float) yy);
                 i++;
+            }
+            if (shown < leg.size()) {
+                g.setColor(c.muted);
+                g.drawString(fitName(more, fm, bw - 18), (float) bx + 9, (float) by + 14 + shown * 18);
             }
         }
 
@@ -436,9 +457,10 @@ public class ChartPanel extends JComponent {
                     g.setColor(c.bg); g.fill(new Ellipse2D.Double(hoverX - 4.5, py - 4.5, 9, 9));
                     g.setColor(s.color); g.setStroke(new BasicStroke(2f)); g.draw(new Ellipse2D.Double(hoverX - 3.5, py - 3.5, 7, 7));
                 }
-                lines.add((countTooltip() > 1 ? s.name + "  " : yLabel.replaceAll("\\s*[（(].*[)）]", "") + "  ") + String.format(Locale.US, yFormat, yv));
+                lines.add((countTooltip() > 1 ? fitName(s.name, fm, Math.max(25, pw / 2 - 88)) + "  "
+                        : yLabel.replaceAll("\\s*[（(].*[)）]", "") + "  ") + String.format(Locale.US, yFormat, yv));
                 cols.add(s.color);
-                if (++shown >= 8) break;
+                if (++shown >= Math.min(8, Math.max(1, (ph - 38) / 17))) break;
             }
             g.setFont(small);
             fm = g.getFontMetrics();
@@ -447,6 +469,7 @@ public class ChartPanel extends JComponent {
             int bw = tw + 26, bh = lines.size() * 17 + 10;
             double bx = hoverX + 12, by = T + 8;
             if (bx + bw > L + pw) bx = hoverX - 12 - bw;
+            bx = Math.max(L, bx);
             g.setColor(c.tooltipBg);
             g.fill(new RoundRectangle2D.Double(bx, by, bw, bh, 10, 10));
             g.setColor(c.tooltipBorder);
@@ -458,6 +481,22 @@ public class ChartPanel extends JComponent {
                 drawText(g, lines.get(i), g.getFont(), (float) bx + (cols.get(i) != null ? 21 : 9), (float) yy);
             }
         }
+    }
+
+    /** Keep the sequence number and the differentiating tail. The full name remains in the caption. */
+    static String fitName(String s, FontMetrics fm, int width) {
+        if (fm.stringWidth(s) <= width) return s;
+        int lo = 0, hi = s.codePointCount(0, s.length());
+        String best = "…";
+        while (lo < hi) {
+            int keep = (lo + hi + 1) / 2;
+            int end = s.offsetByCodePoints(0, (keep + 1) / 2);
+            int start = s.offsetByCodePoints(s.length(), -keep / 2);
+            String candidate = s.substring(0, end) + "…" + s.substring(start);
+            if (fm.stringWidth(candidate) <= width) { best = candidate; lo = keep; }
+            else hi = keep - 1;
+        }
+        return best;
     }
 
     private int countTooltip() { int n = 0; for (Series s : series) if (s.tooltip) n++; return n; }

@@ -26,6 +26,11 @@ public final class SlantedEdgeMTF {
     }
 
     public static MTFResult analyze(double[] data, int w, int h, MTFSettings s, double saturationLevel) {
+        return analyze(data,w,h,s,saturationLevel,Progress.NONE);
+    }
+
+    public static MTFResult analyze(double[] data, int w, int h, MTFSettings s, double saturationLevel, Progress progress) {
+        progress.step(15,"计算刃边方向");
         if (w < 3 || h < 3) throw new IllegalArgumentException("选区太小，至少需要 3×3 像素");
         if (data == null || data.length != (long)w*h) throw new IllegalArgumentException("选区宽、高与像素数据长度不一致");
         MTFResult r = new MTFResult();
@@ -138,6 +143,7 @@ public final class SlantedEdgeMTF {
         double cos = Math.cos(theta);
         double pmin = -Double.MAX_VALUE, pmax = Double.MAX_VALUE;
         for (int y = y0; y < y1; y++) {
+            if ((y & 63) == 0) Progress.check();
             double c = a + b * y;
             pmin = Math.max(pmin, (0 - c) * cos);
             pmax = Math.min(pmax, (w - 1 - c) * cos);
@@ -152,6 +158,7 @@ public final class SlantedEdgeMTF {
         int[] geometric = missing == 0 ? null : new int[nb];
         boolean[] validPhase = missing == 0 ? null : new boolean[h];
         for (int y = y0; y < y1; y++) {
+            if ((y & 63) == 0) Progress.check();
             double c = a + b * y;
             boolean contributed = false;
             for (int x = 0; x < w; x++) {
@@ -207,6 +214,7 @@ public final class SlantedEdgeMTF {
                     + (angleCause ? "更稳妥的做法是让刃边倾斜 2°~5°，或把选区沿刃边方向拉长" : "可以沿刃边方向把选区拉长"));
         else if (absDeg < 1.0)
             r.warnings.add(String.format("刃边倾斜角只有 %.2f°，好在选区够长，亚像素采样仍然够用；更稳妥的做法是让刃边倾斜 2°~5°", absDeg));
+        progress.step(42,"构建线扩展函数");
         r.esfX = ex; r.esf = esf;
 
         // plateaus and noise
@@ -245,6 +253,7 @@ public final class SlantedEdgeMTF {
         double dc = 0;
         for (double v : wl) dc += v;
         for (int i = 0; i < nf; i++) {
+            if ((i & 15) == 0) progress.step(48+42*i/nf,"计算频率响应");
             double f = i * step;
             double re = 0, im = 0;
             for (int k = 0; k < nb; k++) {
@@ -278,6 +287,7 @@ public final class SlantedEdgeMTF {
         double far = Math.max(4, 3 * (Double.isNaN(r.lsfFwhmPx) ? 2 : r.lsfFwhmPx));
         double ss = 0; int ns = 0;
         for (int y = y0; y < y1; y++) {
+            if ((y & 63) == 0) Progress.check();
             double c = a + b * y;
             for (int x = 0; x < w; x++) {
                 double p = (x - c) * cos;

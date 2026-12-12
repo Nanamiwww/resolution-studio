@@ -70,6 +70,8 @@ public class Regression {
         section("1.5.3：整卡标称值的解析与导出", () -> Review153.spec(samples));
         section("1.5.3：对比记录的来源图像", () -> Review153.sources(tmp));
         section("1.6.0：采样、标定、缺失值、无符号整数和重复测量", () -> Review160.run(tmp, samples));
+        section("1.7 命名、分组、批量导出与阈值", () -> Review170.run(tmp));
+        if (samples!=null) section("1.7 批处理、分享与报告",()->Review172.run(tmp,samples));
         if (samples != null) section("随包示例图像", () -> samples(samples));
         System.out.printf(Locale.US, "%n%d 项通过，%d 项失败（%.1f s）%n", pass, fail, (System.currentTimeMillis() - t0) / 1000.0);
         for (String f : failed) System.out.println("  失败：" + f);
