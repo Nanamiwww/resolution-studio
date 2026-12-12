@@ -37,7 +37,7 @@
 
 - **导入与标定**　支持 TIFF、多帧图像、DICOM、常见位图和 RAW。核对文件中的像素尺寸，或按已知长度标定。
 - **质量检查**　读数时一并查看倾角、采样、饱和与噪声提示。像素尺寸未知时以 cycles/pixel 报告。
-- **保存与导出**　项目保留选区、参数、图像校验值和对比记录。CSV 和 PNG 附带测量条件与质量提示。[操作手册](docs/manual.md) · [原理示意](docs/images/banner.png)
+- **保存与导出**　项目保留选区、参数、图像校验值和对比记录。CSV 和 PNG 附带测量条件与质量提示。[操作手册](docs/manual.md) · [分析流程图](docs/images/principles.png) · [项目封面](docs/images/banner.png)
 
 ## 算法验证与局限
 

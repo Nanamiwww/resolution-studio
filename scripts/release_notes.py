@@ -44,6 +44,7 @@ def render(tag, repository, manifest):
         asset_root=url + "/releases/download/" + tag,
         app=app, source=source, size=size, notes=notes,
         docs=url + "/blob/" + ref,
+        banner=f"https://raw.githubusercontent.com/{repository}/{ref}/docs/images/banner.png",
         examples=url + "/raw/" + ref + "/docs/downloads/Resolution-Studio-examples.zip")
 
 

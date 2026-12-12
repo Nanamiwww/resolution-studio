@@ -26,4 +26,6 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\${app}'
 
 </details>
 
+<p align="center"><img src="${banner}" width="640" alt="Resolution Studio · 刃边 MTF 与线对卡 CTF 原理示意"></p>
+
 ${notes}

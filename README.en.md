@@ -39,7 +39,7 @@ Select **加入对比** to retain a measurement before moving to a new ROI or im
 
 - **Import and calibrate.** Work with TIFF, stacks, DICOM, common bitmap formats and RAW data. Check the pixel pitch or calibrate against a known distance.
 - **Review quality flags.** Inspect edge angle, sampling, saturation and noise. Use cycles/pixel when the pitch is unknown.
-- **Save and export.** Projects preserve ROIs, settings, image checksums and comparison records. CSV data and PNG charts include measurement conditions and quality flags. [Method diagram](docs/images/banner.png)
+- **Save and export.** Projects preserve ROIs, settings, image checksums and comparison records. CSV data and PNG charts include measurement conditions and quality flags. [Method diagram](docs/images/principles.png) · [Project cover](docs/images/banner.png)
 
 ## Validation and limitations
 
