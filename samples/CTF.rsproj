@@ -1,0 +1,67 @@
+{
+  "format": "resolution-studio-project",
+  "version": 1,
+  "app": "Resolution Studio 1.6.0",
+  "saved": "2026-12-12 16:01:21",
+  "mode": "lp",
+  "image": {
+    "name": "示例_模拟线对卡_50um.tif",
+    "path": "示例_模拟线对卡_50um.tif",
+    "relative": "示例_模拟线对卡_50um.tif",
+    "size": 926221,
+    "sha256": "3df43c8db9ed4368a39add6971b92a0b48e5468c409e254da4761b189e835fe1",
+    "frame": 1,
+    "average": false,
+    "colorMode": -1,
+    "colorNote": null
+  },
+  "pixel": {
+    "um": 50,
+    "aspect": 1,
+    "source": 1,
+    "label": "从文件读取",
+    "inheritedFrom": null,
+    "density": null,
+    "unconfirmed": false
+  },
+  "view": {
+    "lpAngle": 0
+  },
+  "edge": {
+    "roi": null,
+    "oversample": 4,
+    "hamming": true,
+    "derivative": true,
+    "rotate": false,
+    "xrange": 0,
+    "tab": 0,
+    "counter": 0,
+    "saved": []
+  },
+  "lp": {
+    "tool": "line",
+    "line": [53.5, 286.5, 729.5, 286.5],
+    "rect": null,
+    "width": 35,
+    "sensitivity": 1,
+    "criterion": "ctf",
+    "threshold": 10,
+    "spec": "1,1.5,2,2.5,3,3.5,4,5,6,7,8,9,10",
+    "coltman": false,
+    "showEdge": true,
+    "tab": 1,
+    "edits": [],
+    "current": {
+      "groups": 9,
+      "limit": 6.014073592298456,
+      "limitLow": 6,
+      "limitHigh": 7,
+      "limitType": 6,
+      "limitText": "≈ 6.01 lp/mm",
+      "status": "极限分辨率为估计",
+      "referenceFreqCyc": 0.0499951321821247,
+      "referenceLocked": false,
+      "ctf": [1, 0.9904445049226369, 0.9268242654770683, 0.8370210935056658, 0.6785168017054494, 0.5401156925864389, 0.4205902784361977, 0.2299886251737005, 0.10142744855889049]
+    }
+  }
+}
