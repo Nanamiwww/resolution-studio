@@ -277,7 +277,7 @@ public class UiPending {
         retype("abc");
         check("“abc”标红框，提示不是有效的数值", "error".equals(outline(px)) && tip(px).contains("不是有效的数值") && state(px) == PendingInput.INVALID, tip(px));
         String d = keyAsked(OK, VK_S, VK_CONTROL, VK_SHIFT);
-        check("Ctrl+Shift+S：提示「像素尺寸」里输入的「abc」不是有效的数值", d != null && d.contains("「像素尺寸」里输入的「abc」不是有效的数值") && d.contains("保存项目"), d);
+        check("Ctrl+Shift+S：提示像素尺寸「abc」不是有效的数值", d != null && d.contains("像素尺寸「abc」不是有效的数值") && d.contains("保存项目"), d);
         Thread.sleep(300);
         boolean back = focusBackTo(tf(px));
         check("没有保存（文件不变），框里仍是 abc，焦点回到框里", text(pf).equals(before) && !ui(() -> f.savingForTest()) && "abc".equals(shown(px)) && back, shown(px) + " / " + focusOwner());
@@ -350,7 +350,7 @@ public class UiPending {
         check("输入 abc：深色主题的红色", ui(() -> tf(px0()).getForeground().equals(Theme.errFg())) && "error".equals(outline(px)), fg(px));
         run(() -> f.toggleTheme());
         Thread.sleep(300);
-        check("切回浅色主题：状态栏说明 abc 没有应用，框里恢复为 81", !Theme.dark && status().contains("切换主题时，「像素尺寸」里输入的「abc」不是有效的数值，没有应用")
+        check("切回浅色主题：状态栏说明 abc 没有应用，框里恢复为 81", !Theme.dark && status().contains("切换主题时，像素尺寸「abc」不是有效的数值，未应用")
                 && "81".equals(shown(px)) && state(px) == PendingInput.CLEAN, status());
 
         System.out.println("== 输入 77 后打开另一张图像（拖进窗口的路径）");
@@ -399,13 +399,13 @@ public class UiPending {
         focus(tf(thr));
         retype("95");
         d = keyAsked(OK, VK_S, VK_CONTROL, VK_SHIFT);
-        check("阈值 95：提示「判定阈值」超出范围（1～90 %）；焦点回到阈值框", d != null && d.contains("「判定阈值」里输入的「95」超出范围（1～90 %）") && focusBackTo(tf(thr)), d);
+        check("阈值 95：提示「判定阈值」超出范围（1～90 %）；焦点回到阈值框", d != null && d.contains("判定阈值「95」超出范围（1～90 %）") && focusBackTo(tf(thr)), d);
         key(VK_ESCAPE);
         check("Esc：阈值框回到 25", "25".equals(shown(thr)) && state(thr) == PendingInput.CLEAN, shown(thr));
         focus(tf(wid));
         retype("2.5");
         d = keyAsked(OK, VK_S, VK_CONTROL, VK_SHIFT);
-        check("线宽 2.5：提示不是整数（不会悄悄当成 2）；焦点回到线宽框", d != null && d.contains("「线宽」里输入的「2.5」不是整数") && focusBackTo(tf(wid)), d);
+        check("线宽 2.5：提示不是整数（不会悄悄当成 2）；焦点回到线宽框", d != null && d.contains("线宽「2.5」不是整数") && focusBackTo(tf(wid)), d);
         key(VK_ESCAPE);
         check("Esc 后线宽仍是 35、阈值仍是 25", "35".equals(shown(wid)) && "25".equals(shown(thr)), shown(wid) + " / " + shown(thr));
 
@@ -428,7 +428,7 @@ public class UiPending {
         focus(ed2);
         retype("x");
         d = keyAsked(OK, VK_S, VK_CONTROL, VK_SHIFT);
-        check("标称值 x：提示「数据表第 2 组的标称值」里输入的「x」不是有效的数值", d != null && d.contains("「数据表第 2 组的标称值」里输入的「x」不是有效的数值"), d);
+        check("标称值 x：提示数据表第 2 组的标称值「x」不是有效的数值", d != null && d.contains("数据表第 2 组的标称值「x」不是有效的数值"), d);
         check("格子还在编辑、文字还在、焦点回到格子里", ui(() -> tb.isEditing()) && "x".equals(ui(() -> ((JTextField) tb.getEditorComponent()).getText())) && focusBackTo(ed2), focusOwner());
         key(VK_ENTER);
         check("回车：x 不能应用，格子保持编辑、文字还在（1.5.1 回车会丢掉）", ui(() -> tb.isEditing()) && "x".equals(ui(() -> ((JTextField) tb.getEditorComponent()).getText())), status());
@@ -457,7 +457,7 @@ public class UiPending {
         check("全角的 ５．５：按 5.5 应用并保存", !ui(() -> tb.isEditing()) && ui(() -> f.lp.resultForTest().groups.get(3).nominalByUser && f.lp.resultForTest().groups.get(3).nominalLpMm == 5.5), status());
         run(() -> { tb.editCellAt(4, 3); ((JTextField) tb.getEditorComponent()).setText("x"); });
         run(() -> f.lp.deleteGroupForTest(5));
-        check("删除一组时：表格里没能应用的 x 在状态栏说明", !ui(() -> tb.isEditing()) && status().contains("「数据表第 5 组的标称值」里输入的「x」不是有效的数值，没有应用"), status());
+        check("删除一组时：表格里没能应用的 x 在状态栏说明", !ui(() -> tb.isEditing()) && status().contains("数据表第 5 组的标称值「x」不是有效的数值，未应用"), status());
 
         System.out.println("== 线宽改动：组的范围略有伸缩也套得上；套不上的保留，保存前先问");
         final int n1 = ui(() -> f.lp.editsForTest().size());
@@ -497,7 +497,7 @@ public class UiPending {
         focus(tf(thr));
         retype("abc");
         key(VK_1, VK_CONTROL);
-        check("“abc”：照样切过去，状态栏说明没有应用，框里恢复为 30", ui(() -> f.activeMode() == f.edge) && status().contains("「判定阈值」里输入的「abc」不是有效的数值，没有应用")
+        check("“abc”：照样切过去，状态栏说明没有应用，框里恢复为 30", ui(() -> f.activeMode() == f.edge) && status().contains("判定阈值「abc」不是有效的数值，未应用")
                 && "30".equals(shown(thr)) && ui(() -> f.lp.thresholdForTest()) == 30, status());
         key(VK_2, VK_CONTROL);
         JSpinner lpPx = pixelField();
@@ -514,7 +514,7 @@ public class UiPending {
         focus(tf(mm));
         retype("abc");
         d = laterAsked(OK, () -> cal.applyButtonForTest().doClick());
-        check("实际长度 abc：提示「实际长度」里输入的「abc」不是有效的数值，标定还开着", d != null && d.contains("「实际长度」里输入的「abc」不是有效的数值") && ui(() -> f.calibrating()), d);
+        check("实际长度 abc：提示实际长度「abc」不是有效的数值，标定还开着", d != null && d.contains("实际长度「abc」不是有效的数值") && ui(() -> f.calibrating()), d);
         check("焦点回到实际长度框里，文字还在", focusBackTo(tf(mm)) && "abc".equals(shown(mm)), focusOwner());
         key(VK_ESCAPE);
         check("Esc：撤销输入，标定仍开着", ui(() -> f.calibrating()) && state(mm) == PendingInput.CLEAN, shown(mm));
@@ -539,9 +539,9 @@ public class UiPending {
             run(() -> rd[0].setLayoutForTest(64, 64, 0, 0, 1));
             focus(tf(sp[0]));
             retype("abc");
-            check("宽度 abc：检查行说明「宽度」不是有效的数值", ui(() -> rd[0].checkTextForTest()).contains("「宽度」里输入的「abc」不是有效的数值"), ui(() -> rd[0].checkTextForTest()));
+            check("宽度 abc：检查行说明「宽度」不是有效的数值", ui(() -> rd[0].checkTextForTest()).contains("宽度「abc」不是有效的数值"), ui(() -> rd[0].checkTextForTest()));
             d = laterAsked(OK, () -> rd[0].okButtonForTest().doClick());
-            check("点“导入”：提示后不导入，对话框还开着，焦点回到宽度框", d != null && d.contains("「宽度」里输入的「abc」不是有效的数值") && ui(() -> rd[0].isShowing()) && focusBackTo(tf(sp[0])), d);
+            check("点“导入”：提示后不导入，对话框还开着，焦点回到宽度框", d != null && d.contains("宽度「abc」不是有效的数值") && ui(() -> rd[0].isShowing()) && focusBackTo(tf(sp[0])), d);
             focus(tf(sp[0]));
             retype("32");
             focus(tf(sp[1]));

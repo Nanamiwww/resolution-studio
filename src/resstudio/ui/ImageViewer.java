@@ -21,6 +21,9 @@ public class ImageViewer extends JComponent {
         void lineChanged(Line2D.Double line, boolean finished);
         void cursorMoved(int x, int y); // -1,-1 when outside
         void zoomChanged(double scale);
+        default void beginSelection() {}
+        default void cancelSelection() {}
+        default void selectionUpdated() {}
     }
 
     public interface Overlay { void paint(Graphics2D g, ImageViewer v); }
@@ -47,7 +50,8 @@ public class ImageViewer extends JComponent {
     private Rectangle pressRoi;
     private Line2D.Double pressLine;
     private double pressOx, pressOy;
-    private boolean spaceDown;
+    private boolean spaceDown, editing;
+    boolean isEditing() { return editing; }
 
     public ImageViewer() {
         setFocusable(true);
@@ -99,14 +103,14 @@ public class ImageViewer extends JComponent {
     public int imageWidth() { return iw; }
     public int imageHeight() { return ih; }
 
-    public void setTool(int t) { tool = t; mode = NONE; repaint(); }
+    public void setTool(int t) { tool = t; mode = NONE; editing = false; selectionUpdated(); repaint(); }
     public int getTool() { return tool; }
 
     public Rectangle getRoi() { return roi == null ? null : new Rectangle(roi); }
-    public void setRoi(Rectangle r) { roi = r == null ? null : clamp(r); repaint(); }
+    public void setRoi(Rectangle r) { roi = r == null ? null : clamp(r); selectionUpdated(); repaint(); }
 
     public Line2D.Double getLine() { return line == null ? null : new Line2D.Double(line.x1, line.y1, line.x2, line.y2); }
-    public void setLine(Line2D l) { line = l == null ? null : new Line2D.Double(l.getX1(), l.getY1(), l.getX2(), l.getY2()); repaint(); }
+    public void setLine(Line2D l) { line = l == null ? null : new Line2D.Double(l.getX1(), l.getY1(), l.getX2(), l.getY2()); selectionUpdated(); repaint(); }
     public void setLineWidth(int w) { lineWidth = Math.max(1, w); repaint(); }
     public void setLineArrow(boolean b) { lineArrow = b; repaint(); }
     public int getLineWidth() { return lineWidth; }
@@ -124,6 +128,19 @@ public class ImageViewer extends JComponent {
         if (image == null) return;
         Point2D c = toImage(getWidth() / 2.0, getHeight() / 2.0);
         setScaleAround(1, c.getX(), c.getY(), getWidth() / 2.0, getHeight() / 2.0);
+    }
+
+    private void selectionUpdated() { if (listener != null) listener.selectionUpdated(); }
+
+    boolean hasSelection() { return image != null && (tool == TOOL_RECT ? roi != null : line != null); }
+
+    void fitSelection() {
+        if (!hasSelection() || getWidth() < 70 || getHeight() < 70) return;
+        Rectangle2D bounds = tool == TOOL_RECT ? roi : line.getBounds2D();
+        double padding = tool == TOOL_RECT ? 0 : lineWidth;
+        double zoom = Math.min((getWidth() - 64.0) / Math.max(1, bounds.getWidth() + padding),
+                (getHeight() - 64.0) / Math.max(1, bounds.getHeight() + padding));
+        setScaleAround(zoom, bounds.getCenterX(), bounds.getCenterY(), getWidth() / 2.0, getHeight() / 2.0);
     }
 
     /** image → screen */
@@ -234,7 +251,7 @@ public class ImageViewer extends JComponent {
 
     private void press(MouseEvent e) {
         requestFocusInWindow();
-        if (image == null) return;
+        if (image == null || mode != NONE) return;
         pressScreen = e.getPoint();
         pressImg = toImage(e.getX(), e.getY());
         pressOx = ox; pressOy = oy;
@@ -245,12 +262,12 @@ public class ImageViewer extends JComponent {
             handle = hitHandle(e.getPoint());
             if (handle >= 0) mode = MOVE;
             else if (roi != null && roiScreen().contains(e.getPoint())) { mode = MOVE; handle = 8; }
-            else { mode = NEW; roi = null; }
+            else mode = NEW;
         } else {
             if (line != null && lineP1s().distance(e.getPoint()) <= 9) mode = L_P1;
             else if (line != null && lineP2s().distance(e.getPoint()) <= 9) mode = L_P2;
             else if (nearLine(e.getPoint())) mode = L_MOVE;
-            else { mode = L_NEW; line = null; }
+            else mode = L_NEW;
         }
     }
 
@@ -261,6 +278,10 @@ public class ImageViewer extends JComponent {
             oy = pressOy - (e.getY() - pressScreen.y) / scale;
             repaint();
             return;
+        }
+        if (!editing) {
+            editing = true;
+            if (listener != null) listener.beginSelection();
         }
         Point2D ip = toImage(e.getX(), e.getY());
         if (mode == L_NEW || mode == L_P1 || mode == L_P2 || mode == L_MOVE) {
@@ -274,7 +295,7 @@ public class ImageViewer extends JComponent {
             double px = Math.max(0, Math.min(iw, pressImg.getX())), py = Math.max(0, Math.min(ih, pressImg.getY()));
             int x0 = (int) Math.round(Math.min(px, ix)), y0 = (int) Math.round(Math.min(py, iy));
             int x1 = (int) Math.round(Math.max(px, ix)), y1 = (int) Math.round(Math.max(py, iy));
-            if (x1 - x0 >= 1 && y1 - y0 >= 1) roi = new Rectangle(x0, y0, x1 - x0, y1 - y0);
+            roi = x1 > x0 && y1 > y0 ? new Rectangle(x0, y0, x1 - x0, y1 - y0) : null;
         } else if (mode == MOVE && pressRoi != null) {
             int dx = (int) Math.round(ip.getX() - pressImg.getX()), dy = (int) Math.round(ip.getY() - pressImg.getY());
             Rectangle r = new Rectangle(pressRoi);
@@ -289,7 +310,7 @@ public class ImageViewer extends JComponent {
             }
             roi = clamp(r);
         }
-        if (listener != null && roi != null) listener.roiChanged(new Rectangle(roi), false);
+        if (listener != null) listener.roiChanged(getRoi(), false);
         repaint();
     }
 
@@ -317,20 +338,40 @@ public class ImageViewer extends JComponent {
         return new Point2D.Double(Math.max(0.5, Math.min(iw - 0.5, p.getX())), Math.max(0.5, Math.min(ih - 0.5, p.getY())));
     }
 
-    private void release(MouseEvent e) {
-        int m = mode;
+    void cancelGesture() {
         mode = NONE;
-        if (m == NEW || m == MOVE) {
-            if (roi != null && (roi.width < 3 || roi.height < 3)) roi = null;
-            if (listener != null) listener.roiChanged(getRoi(), true);
-        } else if (m == L_NEW || m == L_P1 || m == L_P2 || m == L_MOVE) {
-            if (line != null && line.getP1().distance(line.getP2()) < 3) line = null;
-            if (listener != null) listener.lineChanged(getLine(), true);
+        if (!editing) return;
+        editing = false;
+        roi = pressRoi;
+        line = pressLine;
+        if (listener != null) listener.cancelSelection();
+        repaint();
+    }
+
+    private void release(MouseEvent e) {
+        if (mode == NONE) return;
+        if (!editing) { mode = NONE; return; } // a click or a pan keeps the current selection
+        boolean rectangle = mode == MOVE || mode == NEW;
+        boolean revert = rectangle
+                ? roi == null || roi.width < 3 || roi.height < 3 || roi.equals(pressRoi)
+                : line == null || line.getP1().distance(line.getP2()) < 3
+                    || pressLine != null && line.getP1().equals(pressLine.getP1()) && line.getP2().equals(pressLine.getP2());
+        if (revert) { cancelGesture(); return; }
+        editing = false;
+        mode = NONE;
+        if (listener != null) {
+            if (rectangle) listener.roiChanged(getRoi(), true);
+            else listener.lineChanged(getLine(), true);
         }
         repaint();
     }
 
     private void key(KeyEvent e) {
+        if (mode != NONE) {
+            if (e.getKeyCode() == KeyEvent.VK_ESCAPE) { cancelGesture(); e.consume(); }
+            return;
+        }
+        if (e.getKeyCode() == KeyEvent.VK_F && e.getModifiersEx() == 0) { fitSelection(); e.consume(); return; }
         if (e.getKeyCode() == KeyEvent.VK_SPACE) { spaceDown = true; setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR)); return; }
         int step = e.isShiftDown() ? 10 : 1;
         int dx = 0, dy = 0;
@@ -340,6 +381,9 @@ public class ImageViewer extends JComponent {
             case KeyEvent.VK_UP: dy = -step; break;
             case KeyEvent.VK_DOWN: dy = step; break;
             case KeyEvent.VK_ESCAPE:
+                if (!hasSelection()) return;
+                if (listener != null) listener.beginSelection();
+                e.consume();
                 if (tool == TOOL_RECT) { roi = null; if (listener != null) listener.roiChanged(null, true); }
                 else { line = null; if (listener != null) listener.lineChanged(null, true); }
                 repaint();
@@ -349,13 +393,20 @@ public class ImageViewer extends JComponent {
         if (tool == TOOL_RECT && roi != null) {
             Rectangle r = new Rectangle(roi);
             if (e.isAltDown()) { r.width += dx; r.height += dy; } else r.translate(dx, dy);
-            roi = clamp(r);
+            r.width = Math.max(3, r.width);
+            r.height = Math.max(3, r.height);
+            Rectangle next = clamp(r);
+            if (next.equals(roi)) return;
+            if (listener != null) listener.beginSelection();
+            roi = next;
             if (listener != null) listener.roiChanged(getRoi(), true);
         } else if (tool == TOOL_LINE && line != null) {
             double minX = Math.min(line.x1, line.x2), maxX = Math.max(line.x1, line.x2);
             double minY = Math.min(line.y1, line.y2), maxY = Math.max(line.y1, line.y2);
             double ddx = Math.max(0.5 - minX, Math.min(iw - 0.5 - maxX, dx));
             double ddy = Math.max(0.5 - minY, Math.min(ih - 0.5 - maxY, dy));
+            if (ddx == 0 && ddy == 0) return;
+            if (listener != null) listener.beginSelection();
             line = new Line2D.Double(line.x1 + ddx, line.y1 + ddy, line.x2 + ddx, line.y2 + ddy);
             if (listener != null) listener.lineChanged(getLine(), true);
         }
@@ -364,7 +415,7 @@ public class ImageViewer extends JComponent {
     }
 
     private void wheel(MouseWheelEvent e) {
-        if (image == null) return;
+        if (image == null || mode != NONE) return;
         double f = Math.pow(1.18, -e.getPreciseWheelRotation());
         Point2D ip = toImage(e.getX(), e.getY());
         setScaleAround(scale * f, ip.getX(), ip.getY(), e.getX(), e.getY());
@@ -493,6 +544,7 @@ public class ImageViewer extends JComponent {
         int th = fm.getHeight() + 2;
         double ly = bottom + 8;
         if (ly + th > getHeight() - 4) { label(g, s, x, top, bottom); return; }
+        x = Math.max(4, Math.min(x, getWidth() - fm.stringWidth(s) - 16));
         RoundRectangle2D box = new RoundRectangle2D.Double(x, ly, fm.stringWidth(s) + 12, th, 8, 8);
         g.setColor(new Color(20, 22, 26, 210)); g.fill(box);
         g.setColor(Color.WHITE);
@@ -505,6 +557,8 @@ public class ImageViewer extends JComponent {
         int tw = fm.stringWidth(s) + 12, th = fm.getHeight() + 2;
         double ly = top - th - 6;
         if (ly < 4) ly = bottom + 6;
+        x = Math.max(4, Math.min(x, getWidth()-tw-4));
+        ly = Math.max(4, Math.min(ly, getHeight()-th-4));
         RoundRectangle2D box = new RoundRectangle2D.Double(x, ly, tw, th, 8, 8);
         g.setColor(new Color(20, 22, 26, 210)); g.fill(box);
         g.setColor(Color.WHITE);

@@ -7,6 +7,8 @@ import java.awt.geom.Line2D;
 /** One analysis mode of the main window (slanted-edge MTF, line-pair card …). */
 abstract class Mode {
     protected final MainFrame app;
+    final SelectionHistory selections = new SelectionHistory(this);
+    abstract Runnable selectionSnapshot();
 
     Mode(MainFrame app) { this.app = app; }
 

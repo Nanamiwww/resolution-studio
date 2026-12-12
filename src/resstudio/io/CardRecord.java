@@ -12,6 +12,7 @@ public final class CardRecord {
     public final String name, image, frame, criterion, metric, unit, limit, kind, reference, notes, details, labels, profileSettings;
     public final double[] frequency, modulation;
     public final double threshold, highest, passing;
+    final double thresholdPercent;  // persisted in percent, before conversion to a fraction
     public boolean visible;
 
     public static CardRecord capture(String name, String image, String frame, Naming.Labels labels, Result r,
@@ -78,7 +79,8 @@ public final class CardRecord {
         highest=Json.num(m,"highest"); passing=Json.num(m,"passing");
         labels=new Naming.Labels(text("project"),text("sample"),text("condition"),text("region")).describe();
         Map<String,Object> setup=Json.obj(m,"settings");
-        threshold=Json.num(setup,"threshold")/100;
+        thresholdPercent=Json.num(setup,"threshold");
+        threshold=thresholdPercent/100;
         if (!(threshold>0 && threshold<=1) || !("CTF".equals(metric)||"对比度".equals(metric))
                 || !("lp/mm".equals(unit)||"cycles/pixel".equals(unit))) throw new IOException("线对判据或单位无效");
         List<double[]> sorted=new ArrayList<>();

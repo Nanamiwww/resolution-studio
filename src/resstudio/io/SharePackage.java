@@ -45,9 +45,14 @@ public final class SharePackage {
         }
         return x;
     }
-    public SharePackage(File project) throws IOException {
+    public SharePackage(File project) throws IOException { this(project, null); }
+
+    public SharePackage(File project, String expected) throws IOException {
         original=project.getCanonicalFile();
-        Map<String,Object> data=ProjectIO.read(original);
+        ProjectIO.Document doc=ProjectIO.open(original);
+        if(expected!=null && !expected.equals(doc.revision))
+            throw new ProjectIO.Conflict("磁盘上的项目已更改。请重新打开项目，或将当前分析另存后分享。");
+        Map<String,Object> data=doc.data;
         link(Json.obj(data,"image"));
         Map<String,Object> edge=Json.obj(data,"edge");
         if(edge!=null && Json.list(edge,"saved")!=null)for(Object r:Json.list(edge,"saved")) link(Json.obj(Json.obj(r),"source"));
@@ -85,9 +90,10 @@ public final class SharePackage {
         }
         ref.put("path",source.relative);ref.put("relative",source.relative);
     }
-    public String inventory(){
+    public String inventory(boolean fullPaths){
         StringBuilder b=new StringBuilder();
-        for(Source s:files)b.append(s.hash==null?"[未校验] ":"").append(s.file).append('\n');
+        for(Source s:files)b.append(s.hash==null?"[未校验] ":"")
+                .append(fullPaths?s.file.getPath():s.file.getName()).append('\n');
         return b.toString();
     }
     public int count(){return files.size();}

@@ -27,11 +27,15 @@ final class CalibrationTool {
     private final JButton applyBtn;
     private double lengthPx = Double.NaN;
     private boolean snapA, snapB;
+    private Line2D.Double beforeDrag;
+
+    void beginDrag() { beforeDrag = raw == null ? null : (Line2D.Double) raw.clone(); }
+    void cancelDrag() { lineChanged(beforeDrag, true); }
     private Line2D.Double raw;           // the line as the user drew it, before the ends were snapped
 
     CalibrationTool(MainFrame app) {
         this.app = app;
-        dlg = new JDialog(app, "按已知长度标定像素尺寸", false);
+        dlg = new JDialog(app, "按长度标定", false);
         dlg.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         dlg.addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) { app.endCalibration(false); }
@@ -41,17 +45,14 @@ final class CalibrationTool {
         p.setBorder(new EmptyBorder(16, 18, 14, 18));
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0; c.gridy = 0; c.gridwidth = 3; c.anchor = GridBagConstraints.WEST; c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1;
-        JLabel how = new JLabel("<html><div style='width:330px; line-height:1.45'>在图像上沿一段<b>实际长度已知</b>的距离画一条线，"
-                + "例如刃边板的宽度或全长、尺子上两条刻度之间，线越长越准。可以拖动端点微调，滚轮放大后更准。"
-                + "<div style='margin-top:6px; color:" + Theme.hex(Theme.muted()) + "'>被测物体不贴着探测器时有几何放大，"
-                + "得到的是物体所在平面的像素尺寸。</div></div></html>");
+        JLabel how = new JLabel("<html><div style='width:286px'>沿<b>已知长度</b>画线，拖动端点微调。"
+                + "<div style='margin-top:5px; color:" + Theme.hex(Theme.muted()) + "'>有几何放大时，标定值对应参考物所在平面。</div></div></html>");
         p.add(how, c);
 
         c.gridy++; c.insets = new Insets(8, 0, 2, 0);
-        snapBox = new JCheckBox("端点自动对齐到明暗边界（半灰度处）", app.prefs.getBoolean("calibSnap", true));
+        snapBox = new JCheckBox("自动对齐明暗边界（半灰度）", app.prefs.getBoolean("calibSnap", true));
         snapBox.setFocusable(false);
-        snapBox.setToolTipText("<html>测量物体边界之间的距离（如板宽）时打开：两端各自落在边缘的半灰度处，精度可达亚像素。<br>"
-                + "量刻度线中心之类的细线时请关掉。</html>");
+        snapBox.setToolTipText("测量板宽时可对齐至半灰度处。测量刻度线中心距时请关闭。");
         snapBox.addActionListener(e -> { app.prefs.putBoolean("calibSnap", snapBox.isSelected()); remeasure(); });
         p.add(snapBox, c);
 
@@ -59,7 +60,7 @@ final class CalibrationTool {
         c.gridy++; c.gridx = 0;
         p.add(new JLabel("测得长度"), c);
         c.gridx = 1; c.gridwidth = 2; c.weightx = 1; c.fill = GridBagConstraints.HORIZONTAL;
-        lenLabel = new JLabel("— 还没有画线");
+        lenLabel = new JLabel("未画线");
         p.add(lenLabel, c);
 
         c.gridy++; c.gridx = 0; c.gridwidth = 1; c.weightx = 0; c.fill = GridBagConstraints.NONE;
@@ -68,7 +69,7 @@ final class CalibrationTool {
         double mm0 = app.prefs.getDouble("calibMm", 10);
         if (!(mm0 >= 0.001 && mm0 <= 100000)) mm0 = 10;
         mmSpin = new JSpinner(new SpinnerNumberModel(mm0, 0.001, 100000.0, 1.0));
-        mmSpin.setEditor(new JSpinner.NumberEditor(mmSpin, "0.###"));
+        mmSpin.setEditor(new JSpinner.NumberEditor(mmSpin, "0.################"));
         mmSpin.setPreferredSize(new Dimension(130, mmSpin.getPreferredSize().height));
         // the result follows every keystroke, not only Enter
         JFormattedTextField tf = ((JSpinner.DefaultEditor) mmSpin.getEditor()).getTextField();
@@ -90,7 +91,8 @@ final class CalibrationTool {
 
         c.gridy++; c.gridx = 1; c.gridwidth = 2; c.insets = new Insets(2, 0, 0, 0);
         double now = app.pixelModel.getNumber().doubleValue();
-        currentLabel = Widgets.muted(now > 0 ? "当前设置 " + new java.text.DecimalFormat("0.###", java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(now) + " µm（" + app.pixelSourceLabel() + "）" : "当前未设置像素尺寸");
+        currentLabel = Widgets.muted(now > 0 ? "当前值  " + MainFrame.fmtUm(now / 1000) + " µm" : "当前未标定");
+        currentLabel.setToolTipText(app.pixelSourceLabel());
         p.add(currentLabel, c);
 
         c.gridy++; c.gridx = 0; c.gridwidth = 3; c.insets = new Insets(16, 0, 0, 0); c.anchor = GridBagConstraints.EAST; c.fill = GridBagConstraints.NONE;
@@ -98,7 +100,7 @@ final class CalibrationTool {
         buttons.setOpaque(false);
         JButton cancel = Widgets.button("取消", null);
         cancel.addActionListener(e -> app.endCalibration(false));
-        applyBtn = Widgets.primary("应用到像素尺寸", null);
+        applyBtn = Widgets.primary("应用标定", null);
         applyBtn.setEnabled(false);
         applyBtn.addActionListener(e -> apply());
         buttons.add(cancel);
@@ -117,7 +119,7 @@ final class CalibrationTool {
     }
 
     /**
-     * 应用到像素尺寸 with the length the field shows. The length applies itself while it is typed; text that is no
+     * 应用标定 with the length the field shows. The length applies itself while it is typed; text that is no
      * number (or out of range) never does, and the old length would be used: the button stops and says so instead.
      */
     private void apply() {
@@ -133,17 +135,16 @@ final class CalibrationTool {
     void dispose() { dlg.dispose(); }
     void toFront() { dlg.toFront(); }
 
-    /** the measured length is valid */
-    boolean hasResult() { return !Double.isNaN(lengthPx) && lengthPx > 0; }
+    private boolean hasLine() { return Double.isFinite(lengthPx) && lengthPx > 0; }
+    boolean hasResult() { return hasLine() && MainFrame.validPixelUm(pixelUm()) && pixelUm() > 0; }
 
-    /** pixel size in µm from the current reading */
     double pixelUm() { return ((Number) mmSpin.getValue()).doubleValue() * 1000.0 / lengthPx; }
 
     String summary() {
-        String mm = new java.text.DecimalFormat("0.###", java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(((Number) mmSpin.getValue()).doubleValue());
+        String width = MainFrame.fmtUm(pixelUm() / 1000);
         if (Math.abs(app.imageAspect() - 1) > 0.002)
-            return String.format(Locale.US, "像素宽度已设为 %.3f µm，高度按文件的宽高比为 %.3f µm（%s mm ÷ %.2f 个像素宽度）", pixelUm(), pixelUm() * app.imageAspect(), mm, lengthPx);
-        return String.format(Locale.US, "像素尺寸已设为 %.3f µm（%s mm ÷ %.2f 像素）", pixelUm(), mm, lengthPx);
+            return "已标定 · 宽 " + width + " × 高 " + MainFrame.fmtUm(pixelUm() * app.imageAspect() / 1000) + " µm";
+        return "已标定 · " + width + " µm";
     }
 
     double lengthForTest() { return lengthPx; }
@@ -185,7 +186,7 @@ final class CalibrationTool {
         Point2D.Double a = v.toImage(l.x1, l.y1), b = v.toImage(l.x2, l.y2);
         double len = a.distance(b);
         snapA = snapB = false;
-        if (len < 4) return l;
+        if (len < 4) { app.viewer.setLine(l); return l; }
         double ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
         // search range: generous when zoomed out (the click is less precise), never more than a third of the line
         double radius = Math.min(len / 3, Math.max(10, Math.min(40, 10 / app.viewer.getScale())));
@@ -208,26 +209,27 @@ final class CalibrationTool {
     }
 
     private void update() {
-        if (!hasResult()) {
-            lenLabel.setText("— 还没有画线");
+        if (!hasLine()) {
+            lenLabel.setText("未画线");
             resultLabel.setText("—");
             applyBtn.setEnabled(false);
             app.viewer.repaint();
             return;
         }
-        String how = !snapBox.isSelected() ? "" : snapA && snapB ? "（两端已对齐边界）"
-                : snapA ? "（终点没找到明显边界）" : snapB ? "（起点没找到明显边界）" : "（两端都没找到明显边界）";
-        lenLabel.setText(String.format(Locale.US, Math.abs(app.imageAspect() - 1) > 0.002 ? "%.2f 个像素宽度" : "%.2f 像素", lengthPx) + how);
-        resultLabel.setText(String.format(Locale.US, "%.3f µm", pixelUm()));
-        resultLabel.setForeground(Theme.accent());
-        applyBtn.setEnabled(true);
+        String how = !snapBox.isSelected() ? "" : snapA && snapB ? "  ·  两端已对齐"
+                : snapA ? "  ·  终点未对齐" : snapB ? "  ·  起点未对齐" : "  ·  未对齐";
+        lenLabel.setText(String.format(Locale.US, Math.abs(app.imageAspect() - 1) > 0.002 ? "%.2f 个像素宽度" : "%.2f px", lengthPx) + how);
+        boolean valid = hasResult();
+        resultLabel.setText(valid ? MainFrame.fmtUm(pixelUm() / 1000) + " µm" : "超出范围（上限 100000 µm）");
+        resultLabel.setForeground(valid ? Theme.accent() : Theme.errFg());
+        applyBtn.setEnabled(valid);
         app.viewer.repaint();      // the length label on the line
     }
 
     /** end marks and the real length next to the line */
     void paint(Graphics2D g, ImageViewer v) {
         Line2D.Double l = v.getLine();
-        if (l == null || !hasResult()) return;
+        if (l == null || !hasLine()) return;
         Theme.hq(g);
         double ax = v.sx(l.x1), ay = v.sy(l.y1), bx = v.sx(l.x2), by = v.sy(l.y2);
         double len = Math.hypot(bx - ax, by - ay);
@@ -237,7 +239,7 @@ final class CalibrationTool {
         g.setColor(new Color(0xFFB020));
         for (double[] p : new double[][]{{ax, ay}, {bx, by}})
             g.draw(new Line2D.Double(p[0] - nx * 9, p[1] - ny * 9, p[0] + nx * 9, p[1] + ny * 9));
-        String s = new java.text.DecimalFormat("0.###").format(((Number) mmSpin.getValue()).doubleValue()) + " mm";
+        String s = new java.text.DecimalFormat("0.################").format(((Number) mmSpin.getValue()).doubleValue()) + " mm";
         g.setFont(Theme.font(Font.BOLD, 12f));
         FontMetrics fm = g.getFontMetrics();
         double cx = (ax + bx) / 2 - nx * 22, cy = (ay + by) / 2 - ny * 22;

@@ -157,7 +157,7 @@ public final class LinePairAnalyzer {
             String bounds = fmt(limitLow) + "–" + fmt(limitHigh) + " " + unit;
             String wide = "频率比 " + ratio + " 超过 " + DENSE_RATIO + "，仅报区间，不给单一数值。";
             String uncertainty = byContrast || Math.abs(evaluationThreshold - .1) > 1e-9 ? "" :
-                    "在 CTF 10% 的" + SIM + "中，偏差约在 ±7% 以内，这不是实测图像的误差保证。";
+                    "在 CTF 10% 的" + SIM + "中，偏差约在 ±7% 以内。实测误差需单独评估。";
             switch (limitType) {
                 case LIMIT_BETWEEN:
                     if (limitIsRange) return "区间 " + bounds + "。" + wide;
@@ -189,7 +189,7 @@ public final class LinePairAnalyzer {
         /** frequency as the program shows it: lp/mm with two decimals (one from 10 on), cycles/pixel with three */
         private String fmt(double v) {
             if (Double.isNaN(v)) return "—";
-            return String.format(java.util.Locale.US, !lpUnits ? "%.3f" : v >= 10 ? "%.1f" : "%.2f", v);
+            return Numbers.decimal(v, !lpUnits ? 3 : v >= 10 ? 1 : 2);
         }
     }
 
@@ -229,7 +229,7 @@ public final class LinePairAnalyzer {
         r.extrema.addAll(detect(p, 0, v.length - 1, r.delta));
         r.groups.addAll(pruneWeak(groupRuns(r.extrema, r.noise, range)));
         if (r.groups.isEmpty())
-            r.warnings.add("没有识别到线对组。请让剖面线横穿线对并与线条垂直；线对很细时可提高识别灵敏度，或在剖面图上拖动手动框选一组");
+            r.warnings.add("未识别到线组。请垂直于条纹画线。细条纹可提高识别灵敏度，或在剖面图上拖选补组。");
         return r;
     }
 
@@ -538,7 +538,7 @@ public final class LinePairAnalyzer {
             if (r.lpUnits && !Double.isNaN(g.nominalLpMm)) {
                 double meas = g.freqCyc / pixelMm;
                 double dev = (meas - g.nominalLpMm) / g.nominalLpMm;
-                if (Math.abs(dev) > 0.08) g.notes.add(String.format(java.util.Locale.US, "实测 %.2f lp/mm，与标称相差 %+.0f%%", meas, dev * 100));
+                if (Math.abs(dev) > 0.08) g.notes.add(String.format(java.util.Locale.US, "实测 %s lp/mm，与标称相差 %+.0f%%", Numbers.decimal(meas, 2), dev * 100));
             }
         }
         if (gs.isEmpty()) return;

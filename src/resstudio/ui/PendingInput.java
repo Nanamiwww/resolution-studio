@@ -125,11 +125,11 @@ public final class PendingInput {
         return lo + "～" + hi + (u == null ? "" : " " + u);
     }
 
-    /** what is wrong with the text: "里输入的「95」超出范围（1～90 %）", "里输入的「abc」不是有效的数值", "是空的" */
+    /** what is wrong with the text: "「95」超出范围（1～90 %）", "「abc」不是有效的数值", "不能为空" */
     public static String problem(JSpinner sp) {
         JFormattedTextField f = field(sp);
         String text = f == null ? "" : f.getText().trim();
-        if (normalize(text).isEmpty()) return "是空的";
+        if (normalize(text).isEmpty()) return "不能为空";
         String why = "不是有效的数值";
         if (f.getFormatter() instanceof NumberFormatter && ((NumberFormatter) f.getFormatter()).getFormat() != null) {
             NumberFormatter nf = (NumberFormatter) f.getFormatter();
@@ -139,7 +139,7 @@ public final class PendingInput {
             if (o instanceof Number && p.getIndex() == t.length() && !Double.isNaN(((Number) o).doubleValue()) && !Double.isInfinite(((Number) o).doubleValue()))
                 why = StrictNumber.fraction(nf.getValueClass(), (Number) o) ? "不是整数" : "超出范围（" + range(sp) + "）";
         }
-        return "里输入的「" + resstudio.core.Numbers.shorten(text) + "」" + why;
+        return "「" + resstudio.core.Numbers.shorten(text) + "」" + why;
     }
 
     /**
@@ -149,9 +149,9 @@ public final class PendingInput {
      */
     public static String normalize(String s) { return resstudio.core.Numbers.normalize(s); }
 
-    /** the sentence of the message: "「判定阈值」里输入的「95」超出范围（1～90 %），不能应用。请改正后再保存项目，或按 Esc 撤销这次输入。" */
+    /** the sentence of the message: "判定阈值「95」超出范围（1～90 %）。请修正后再保存项目，或按 Esc 撤销。" */
     public static String message(JSpinner sp, String action) {
-        return "「" + name(sp) + "」" + problem(sp) + "，不能应用。请改正后再" + action + "，或按 Esc 撤销这次输入。";
+        return name(sp) + problem(sp) + "。请修正后再" + action + "，或按 Esc 撤销。";
     }
 
     /**
@@ -161,7 +161,7 @@ public final class PendingInput {
     static String complain(Component parent, JSpinner sp, String action) {
         String msg = message(sp, action);
         JOptionPane.showMessageDialog(parent, "<html><div style='width:380px'>" + esc(msg) + "</div></html>",
-                "输入的数值无法应用", JOptionPane.WARNING_MESSAGE);
+                "输入无效", JOptionPane.WARNING_MESSAGE);
         focus(sp);
         return msg;
     }
@@ -193,11 +193,11 @@ public final class PendingInput {
 
     /**
      * without asking (switching the mode): a valid text is applied, text that cannot be applied is dropped.
-     * Returns what was dropped ("「判定阈值」里输入的「95」超出范围（1～90 %），没有应用"), or null.
+     * Returns what was dropped ("判定阈值「95」超出范围（1～90 %），未应用"), or null.
      */
     public static String settle(JSpinner sp) {
         if (commit(sp)) return null;
-        String note = "「" + name(sp) + "」" + problem(sp) + "，没有应用";
+        String note = name(sp) + problem(sp) + "，未应用";
         discard(sp);
         return note;
     }
@@ -229,7 +229,7 @@ public final class PendingInput {
         sp.putClientProperty(OUTLINE_KEY, st == INVALID ? "error" : base);
         String tip = (String) sp.getClientProperty(TIP);
         String t = st == PENDING ? html("<b>" + PENDING_TIP.replace("（", "</b>（"), tip)
-                : st == INVALID ? html("<b>" + esc("「" + name(sp) + "」" + problem(sp)) + "，不能应用</b>：改正后按回车应用，或按 Esc 撤销", tip)
+                : st == INVALID ? html("<b>" + esc(name(sp) + problem(sp)) + "</b>。请修正后按 Enter，或按 Esc 撤销。", tip)
                 : tip;
         if (t == null ? sp.getToolTipText() != null : !t.equals(sp.getToolTipText())) sp.setToolTipText(t);
         if (f != null && (t == null ? f.getToolTipText() != null : !t.equals(f.getToolTipText()))) f.setToolTipText(t);
@@ -270,6 +270,18 @@ public final class PendingInput {
         @SuppressWarnings("rawtypes") @Override public Comparable getMinimum() { return model.getMinimum(); }
         @Override public void setMaximum(Comparable max) { model.setMaximum(max); }
         @SuppressWarnings("rawtypes") @Override public Comparable getMaximum() { return model.getMaximum(); }
+
+        @Override public String valueToString(Object value) throws ParseException {
+            // The standard 3-decimal display must never turn an actual sub-micron pitch into "0" (uncalibrated).
+            if (value instanceof Double && (Double)value > 0 && (Double)value < 1
+                    && getFormat() instanceof java.text.DecimalFormat) {
+                java.text.DecimalFormat fmt = (java.text.DecimalFormat)getFormat().clone();
+                int places = 4 - (int)Math.floor(Math.log10((Double)value));
+                fmt.setMaximumFractionDigits(Math.max(places, fmt.getMaximumFractionDigits()));
+                return fmt.format(value);
+            }
+            return super.valueToString(value);
+        }
 
         @Override public Object stringToValue(String text) throws ParseException {
             String t = normalize(text);

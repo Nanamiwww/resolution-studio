@@ -26,6 +26,6 @@ We used Resolution Studio (version [version], Nanamiwww) to analyze [target and 
 
 在 GitHub 仓库侧栏选择 **Cite this repository**，导出 APA 或 BibTeX 后核对实际版本。For an older release, use the tag and date of the version you ran.
 
-Nanamiwww. (2026). *Resolution Studio* (Version 1.7.0) [Computer software]. GitHub. [v1.7.0](https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.7.0)
+Nanamiwww. (2026). *Resolution Studio* (Version 1.8.0) [Computer software]. GitHub. [v1.8.0](https://github.com/Nanamiwww/resolution-studio/releases/tag/v1.8.0)
 
 [引用元数据 / Citation metadata](../CITATION.cff) · [示例参数 / Example parameters](../samples/README.md)

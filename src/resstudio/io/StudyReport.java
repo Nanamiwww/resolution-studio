@@ -17,7 +17,7 @@ public final class StudyReport {
         return SharePackage.safeText(value).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
                 .replace("\"","&quot;").replace("'","&#39;").replace("\n","<br>");
     }
-    private static String n(double x){return Double.isFinite(x)?String.format(Locale.ROOT,"%.4f",x):"—";}
+    private static String n(double x){return Double.isFinite(x)?resstudio.core.Numbers.decimal(x,4):"—";}
     private void text(String value){html.append(escape(value));}
     private void add(String content){html.append(content);}
     private void row(boolean header,String... parts) {
@@ -34,7 +34,7 @@ public final class StudyReport {
         for(int i=0;i<parts.length;i+=2){add("<div>");text(parts[i]);add("<strong>");text(parts[i+1]);add("</strong></div>");}
         add("</div>");
     }
-    private void curve(String metric,String unit,double[] x,double[] y,double scale,double xmax,double threshold,boolean markers) {
+    private void curve(String metric,String unit,double[] x,double[] y,double scale,double xmax,double thresholdPercent,boolean markers) {
         if(x==null || y==null || x.length==0 || x.length!=y.length || !(xmax>0) || !Double.isFinite(xmax))return;
         double ymax=1.0,ymin=0;
         for(int i=0;i<x.length;i++)if(x[i]*scale<=xmax && Double.isFinite(y[i])){
@@ -50,9 +50,9 @@ public final class StudyReport {
             add("<text x='"+(58+158*i)+"' y='201' text-anchor='middle'>"+String.format(Locale.ROOT,"%.3f",xmax*i/4)+"</text>");
         }
         add("<text x='375' y='223' text-anchor='middle'>空间频率 (");text(unit);add(")</text>");
-        double yy=18+164*(ymax-threshold)/(ymax-ymin);
+        double yy=18+164*(ymax-thresholdPercent/100)/(ymax-ymin);
         add("<path stroke='#ae530b' stroke-dasharray='6 4' d='M58 "+n(yy)+"H691'/><text x='687' y='"+n(yy-4)+"' text-anchor='end' fill='#9d4700'>");
-        text(String.format(Locale.ROOT,"%.1f%%",threshold*100));add("</text></g>");
+        text(Exporter.percent(thresholdPercent));add("</text></g>");
         StringBuilder path=new StringBuilder();boolean gap=true;
         for(int i=0;i<x.length;i++){
             if(!Double.isFinite(x[i]) || !Double.isFinite(y[i]) || x[i]<0 || x[i]*scale>xmax){gap=true;continue;}
@@ -74,7 +74,7 @@ public final class StudyReport {
         metrics("MTF20  ("+unit+")",n(r.mtf20*scale),"MTF10  ("+unit+")",n(r.mtf10*scale),"奈奎斯特处 MTF",n(r.mtfAtNyquist),"刃边倾角",n(r.rotated()?r.originalAngleDeg:r.angleDeg)+"°");
         line("判定",Exporter.edgeStatus(r));
         if (m.settings!=null)line("计算",(r.horizontalEdge?"垂直向":"水平向")+" · "+m.settings.oversample+" 倍过采样 · Hamming 窗"+(m.settings.hammingWindow?"开启":"关闭")+" · 导数校正"+(m.settings.derivativeCorrection?"开启":"关闭"));
-        line("标定",r.prov==null?(physical?n(r.pixelSizeMm*1000)+" µm":"未标定"):r.prov.pixelText());
+        line("标定",r.prov==null?(physical?Provenance.um(r.pixelSizeMm)+" µm":"未标定"):r.prov.pixelText());
         if(r.prov!=null){line("颜色处理",r.prov.color);line("数值转换",r.prov.values);}
         warning(String.join("。",r.warnings));
         line("说明",String.join("。",r.infos));
@@ -85,7 +85,7 @@ public final class StudyReport {
         }
         if(current || edges.size()<=10){
             line("MTF 曲线","横轴显示至奈奎斯特频率");
-            curve("MTF",unit,r.freq,r.mtf,scale,.5*scale,.2,false);
+            curve("MTF",unit,r.freq,r.mtf,scale,.5*scale,20,false);
         }
         add("</section>");
     }
@@ -99,7 +99,7 @@ public final class StudyReport {
         metrics("判定结果 ("+c.unit+")",c.limit,"最高达标 ("+c.unit+")",n(c.passing),"最高识别 ("+c.unit+")",n(c.highest),"参照组 ("+c.unit+")",c.reference);
         line("判定",c.kind);line("记录时 SHA-256",c.text("sha256"));warning(c.notes);
         if(c.frequency.length>0 && (current||cards.size()<=10))
-            curve(c.metric,c.unit,c.frequency,c.modulation,1,c.frequency[c.frequency.length-1]*1.06,c.threshold,true);
+            curve(c.metric,c.unit,c.frequency,c.modulation,1,c.frequency[c.frequency.length-1]*1.06,c.thresholdPercent,true);
         Map<String,Object> state=c.state(false);
         if(!state.containsKey("basis")){
             add("<div class='detail'>");text(c.details);add("</div></section>");

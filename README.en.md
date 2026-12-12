@@ -2,7 +2,7 @@
 
 Measure **MTF** from a slanted edge or **CTF** from a line-pair target. Inspect the selected pixels, compare curves and save the analysis in Windows or ImageJ / Fiji.
 
-**[Download the latest release](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · **[Example projects ZIP](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)** · [简体中文](README.md) · [Manual (中文)](docs/manual.md) · [Cite](CITATION.cff)
+**[Download the latest release](https://github.com/Nanamiwww/resolution-studio/releases/latest)** · **[Example projects ZIP](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip)** · [简体中文](README.md) · [Manual (中文)](docs/manual.md) · [PDF](https://github.com/Nanamiwww/resolution-studio/releases/download/v1.8.0/Resolution-Studio-1.8.0-manual.pdf) · [Cite](CITATION.cff)
 
 [![Latest release](https://img.shields.io/github/v/release/Nanamiwww/resolution-studio)](https://github.com/Nanamiwww/resolution-studio/releases/latest) [![Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -13,24 +13,23 @@ Measure **MTF** from a slanted edge or **CTF** from a line-pair target. Inspect 
 
 **Simulated tungsten edge** · 139 µm pixels, 3.20° tilt. This ROI gives **MTF20 = 1.81 lp/mm** and **MTF10 = 2.17 lp/mm**. [Full-size 17-second demo](docs/images/edge-demo.gif) · [Still image](docs/images/edge.png) · [Exported chart](samples/results/MTF.png)
 
-## Reproduce this measurement
+## Run the example
 
-Download the **Application bundle** at the top of the release page. Extract the entire ZIP and choose either edition.
+Extract the entire **application bundle**. It includes three sample projects, an illustrated manual and two ways to run the software.
 
-- **Windows standalone** · Run `启动 Resolution Studio.bat`. The launcher needs Java 8+ from your system or an ImageJ/Fiji installation. The ZIP includes the ImageJ core. Java is a separate requirement.
-- **ImageJ / Fiji plugin** · Copy `插件版/Resolution_Studio.jar` into the host's `plugins` folder, restart and select **Plugins → Resolution Studio**. The plugin imports the active image, ROI and line width.
+- **Windows standalone**　Run `启动 Resolution Studio.bat`. The launcher needs Java 8+ from your system or an ImageJ/Fiji installation. The ZIP includes the ImageJ core. Java is a separate requirement.
+- **ImageJ / Fiji plugin**　Copy `插件版/Resolution_Studio.jar` into the host's `plugins` folder, restart and select **Plugins → Resolution Studio**. The plugin imports the active image, ROI and line width.
 
-Extract the [example projects](https://github.com/Nanamiwww/resolution-studio/raw/main/docs/downloads/Resolution-Studio-examples.zip). Drag **`MTF.rsproj`** into the window. The application checks the image, restores the ROI and recomputes the result. The ESF, LSF and MTF tabs show successive steps of the analysis. [Coordinates and reference outputs](samples/README.md)
+The interface is in Chinese. Choose **刃边 MTF** on the right of the [start screen](docs/images/start.png). Press **F** to zoom to the ROI, then switch between ESF, LSF and MTF. **Ctrl+S** adds a measurement to the comparison. **Ctrl+Shift+S** saves the project. You can also drag a separately downloaded `MTF.rsproj` into the window. [Coordinates and reference outputs](samples/README.md)
 
-The interface is in Chinese. **打开图像** opens an image, **项目** opens the project menu, **刃边 MTF** selects the edge method, **线对卡** selects line pairs and **导出** exports data or charts.
+## New in 1.8.0
 
-## New in 1.7.0
+- **Edit selections.** Use Ctrl+Z to undo, Ctrl+Y to redo and Esc to cancel a drag. Saved measurements retain their original ROIs and settings.
+- **Check batch inputs.** Press Ctrl+Shift+B, load an ROI plan, add images and select **检查输入**. Remove unsuitable files before exporting. Verify alignment, orientation and magnification separately. [Batch controls](docs/manual.md#batch)
+- **Protect projects.** Bundled samples open read-only. Save a separate copy if the file has moved or another window has changed it or is writing to it. [Project recovery](docs/manual.md#project)
+- **Find a command.** Press F1 to search by feature or shortcut. Choose **图文手册** to open the matching section and click an image to enlarge it. The plugin can search the text on its own. [Illustrated manual (中文)](docs/manual.md) · [Shortcuts](docs/manual.md#keys)
 
-- **Compare measurements.** Press Ctrl+S to keep a measurement and review line-pair history across thresholds. Use F2 for sample labels and naming templates.
-- **Run a batch.** Press Ctrl+Shift+B to save or load an ROI plan for aligned images. Check the orientation, channels, frame and calibration first.
-- **Report and share.** Press Ctrl+Shift+P for an offline HTML report. Use **导出 → 分享项目副本** to package a project with relative paths and optional source images.
-
-Press F1 to search the illustrated guide. Save a separate copy of older projects. Earlier versions may discard line-pair history on save. [Changelog](CHANGELOG.md)
+Use F2 to edit sample labels and naming templates, or Ctrl+Shift+P to export an offline HTML report. Keep a copy of older projects before editing. Earlier releases may discard newer fields on save. [Changelog](CHANGELOG.md)
 
 ## Which line-pair group passes?
 
@@ -78,7 +77,7 @@ In the application bundle, open `camera-edge.tif` and `camera-edge-blur.tif` und
 
 </details>
 
-The [Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) test the packaged JARs. Version 1.7.0 includes 481 regression checks, 44 standalone UI checks and 37 plugin workflow checks. These checks test software behavior. Measurement accuracy also depends on calibration, acquisition and ROI choice.
+The [Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) test the packaged JARs. Version 1.8.0 includes 505 regression checks, 111 standalone UI checks and 37 plugin workflow checks. These checks test software behavior. Measurement accuracy also depends on calibration, acquisition and ROI choice.
 
 ## FAQ
 

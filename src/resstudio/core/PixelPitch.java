@@ -7,6 +7,9 @@ package resstudio.core;
 public final class PixelPitch {
     private PixelPitch() {}
 
+    /** Shared input bound for the UI, saved projects and batch calibration. */
+    public static final double MAX_UM = 100000.0;
+
     /**
      * physical length of one pixel step along the image direction (ux, uy) (need not be normalised)
      * @param widthMm pixel width; 0 = unknown (returned as is)

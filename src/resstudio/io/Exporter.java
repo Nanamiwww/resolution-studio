@@ -27,6 +27,11 @@ import java.util.Locale;
  * leaves the program keeps its limitations.
  */
 public final class Exporter {
+    /** Preserve the original percentage without rounding through a fraction. */
+    public static String percent(double percent) {
+        return java.math.BigDecimal.valueOf(percent).stripTrailingZeros().toPlainString() + "%";
+    }
+
     private Exporter() {}
 
     interface CsvBody { void write(PrintWriter w) throws IOException; }
@@ -50,8 +55,15 @@ public final class Exporter {
         if (!v.region.isEmpty()) w.println("# 区域," + q(v.region));
     }
 
+    /** Retain every sub-micron step instead of rounding adjacent positions to the same millimetre value. */
+    private static String axisMm(double v, double pitch, int dec) {
+        if (Double.isFinite(v) && pitch > 0 && pitch < 0.001)
+            return java.math.BigDecimal.valueOf(v).round(new java.math.MathContext(12)).stripTrailingZeros().toPlainString();
+        return n(v, dec);
+    }
+
     private static String n(double v, int dec) {
-        return Double.isNaN(v) ? "" : String.format(Locale.US, "%." + dec + "f", v);
+        return Double.isNaN(v) ? "" : resstudio.core.Numbers.decimal(v, dec);
     }
 
     /** one CSV field: quoted when it holds a comma, quote or line break */
@@ -151,7 +163,7 @@ public final class Exporter {
         if (img != null) a.append(img);
         if (p != null && p.frame != null) a.append("（").append(p.frame).append("）");
         a.append(" · ").append(r.directionLabel()).append("，倾角 ").append(n(r.angleDeg, 2)).append("°");
-        a.append(" · 像素尺寸 ").append(r.hasPixelSize() ? (p != null ? p.pixelText() : n(r.pixelSizeMm * 1000, 2) + " µm")
+        a.append(" · 像素尺寸 ").append(r.hasPixelSize() ? (p != null ? p.pixelText() : Provenance.um(r.pixelSizeMm) + " µm")
                 : convertedWithCurrent ? "测量时未设置，图中按当前像素尺寸换算" : "未设置");
         a.append(" · MTF20 ").append(r.hasPixelSize() ? n(r.toLpMm(r.mtf20), 2) + " lp/mm" : n(r.mtf20, 3) + " cycles/pixel");
         a.append(" · 状态：").append(edgeStatus(r));
@@ -190,7 +202,7 @@ public final class Exporter {
         w.println("# 刃边倾角 (°)," + n(r.angleDeg, 3));
         if (r.rotated())
             w.println("# 旋转计算（实验性）," + q("亚像素采样不足，选区旋转 " + n(r.rotatedDeg, 2) + "° 后计算（三次卷积插值，已补偿插值核响应），结果仅供参考"));
-        w.println("# 像素尺寸 (mm)," + (r.hasPixelSize() ? n(r.pixelSizeMm, 5) : "未设置")
+        w.println("# 像素尺寸 (mm)," + (r.hasPixelSize() ? axisMm(r.pixelSizeMm, r.pixelSizeMm, 5) : "未设置")
                 + (r.prov != null && r.prov.nonSquare() && r.hasPixelSize() ? ",测量方向上的像素间距（非方形像素）" : ""));
         w.println("# 过采样," + s.oversample + "×  Hamming窗=" + (s.hammingWindow ? "开" : "关") + "  导数校正=" + (s.derivativeCorrection ? "开" : "关"));
         w.println("# MTF20 (cycles/pixel)," + n(r.mtf20, 4) + (r.hasPixelSize() ? ",lp/mm," + n(r.toLpMm(r.mtf20), 3) : ""));
@@ -211,8 +223,11 @@ public final class Exporter {
         header(w, r, s, image, roi);
         labels(w, names);
         w.println(r.hasPixelSize() ? "频率 (cycles/pixel),频率 (lp/mm),MTF" : "频率 (cycles/pixel),MTF");
+        // Increase the precision if four decimals would collapse neighbouring frequency samples.
+        double step = r.freq.length > 1 ? r.freq[1] - r.freq[0] : 1;
+        int lpPlaces = r.hasPixelSize() && r.toLpMm(step) < 0.0001 ? 10 : 4;
         for (int i = 0; i < r.freq.length; i++) {
-            if (r.hasPixelSize()) w.println(n(r.freq[i], 4) + "," + n(r.toLpMm(r.freq[i]), 4) + "," + n(r.mtf[i], 6));
+            if (r.hasPixelSize()) w.println(n(r.freq[i], 4) + "," + n(r.toLpMm(r.freq[i]), lpPlaces) + "," + n(r.mtf[i], 6));
             else w.println(n(r.freq[i], 4) + "," + n(r.mtf[i], 6));
         }
     }
@@ -231,7 +246,7 @@ public final class Exporter {
         w.println("距刃边距离 (pixel)" + (r.hasPixelSize() ? ",距刃边距离 (mm)" : "") + ",ESF,LSF (归一化)");
         for (int i = 0; i < r.esf.length; i++) {
             double x = r.lsfX[i];
-            w.println(n(x, 4) + (r.hasPixelSize() ? "," + n(x * r.pixelSizeMm, 5) : "") + "," + n(r.esf[i], 4) + "," + n(r.lsf[i], 6));
+            w.println(n(x, 4) + (r.hasPixelSize() ? "," + axisMm(x * r.pixelSizeMm, r.pixelSizeMm, 5) : "") + "," + n(r.esf[i], 4) + "," + n(r.lsf[i], 6));
         }
     }
 
@@ -272,7 +287,7 @@ public final class Exporter {
             frame.append(',').append(q(p != null && p.frame != null ? p.frame : "单帧"));
             m20.append(',').append(n(m.result.mtf20, 4));
             m10.append(',').append(n(m.result.mtf10, 4));
-            px.append(',').append(m.hasPixelSize() ? n(m.pixelMm, 5) : "未设置");
+            px.append(',').append(m.hasPixelSize() ? axisMm(m.pixelMm, m.pixelMm, 5) : "未设置");
             src.append(',').append(q(!m.hasPixelSize() ? "未设置" : p != null ? p.pixelSource : ""));
             rot.append(',').append(m.result.rotated() ? "旋转 " + n(m.result.rotatedDeg, 2) + "°，仅供参考" : "否");
             status.append(',').append(q(edgeStatus(m.result)));
@@ -407,8 +422,8 @@ public final class Exporter {
         if (r.rotated())
             sb.append("注意：实验性旋转计算（选区旋转 ").append(n(r.rotatedDeg, 2)).append("° 后计算，含插值影响），结果仅供参考\n");
         if (r.hasPixelSize()) {
-            sb.append("像素尺寸：").append(r.prov != null ? r.prov.pixelText() : n(r.pixelSizeMm * 1000, 2) + " µm");
-            if (r.prov != null && r.prov.nonSquare()) sb.append("；测量方向上 ").append(n(r.pixelSizeMm * 1000, 3)).append(" µm");
+            sb.append("像素尺寸：").append(r.prov != null ? r.prov.pixelText() : Provenance.um(r.pixelSizeMm) + " µm");
+            if (r.prov != null && r.prov.nonSquare()) sb.append("；测量方向上 ").append(Provenance.um(r.pixelSizeMm)).append(" µm");
             sb.append("，奈奎斯特频率 ").append(n(0.5 / r.pixelSizeMm, 2)).append(" lp/mm\n");
             sb.append("MTF20 = ").append(n(r.toLpMm(r.mtf20), 2)).append(" lp/mm（").append(n(r.mtf20, 3)).append(" cycles/pixel）\n");
             sb.append("MTF10 = ").append(n(r.toLpMm(r.mtf10), 2)).append(" lp/mm（").append(n(r.mtf10, 3)).append(" cycles/pixel）\n");
@@ -419,7 +434,7 @@ public final class Exporter {
         }
         sb.append("奈奎斯特处 MTF = ").append(n(r.mtfAtNyquist, 3)).append('\n');
         sb.append("LSF 半高宽 = ").append(n(r.lsfFwhmPx, 2)).append(" pixel");
-        if (r.hasPixelSize()) sb.append("（").append(n(r.lsfFwhmPx * r.pixelSizeMm * 1000, 1)).append(" µm）");
+        if (r.hasPixelSize()) sb.append("（").append(Provenance.um(r.lsfFwhmPx * r.pixelSizeMm)).append(" µm）");
         sb.append('\n');
         notes(sb, r.infos, r.warnings);
         return sb.toString();
@@ -434,7 +449,7 @@ public final class Exporter {
         if (img != null) a.append(" · ").append(img);
         if (p != null && p.frame != null) a.append("（").append(p.frame).append("）");
         a.append(" · ").append(r.directionLabel()).append("，倾角 ").append(n(r.angleDeg, 2)).append("°");
-        a.append(" · 像素尺寸 ").append(r.hasPixelSize() ? (p != null ? p.pixelText() : n(r.pixelSizeMm * 1000, 2) + " µm") : "未设置");
+        a.append(" · 像素尺寸 ").append(r.hasPixelSize() ? (p != null ? p.pixelText() : Provenance.um(r.pixelSizeMm) + " µm") : "未设置");
         a.append(" · 状态：").append(edgeStatus(r));
         l.add(a.toString());
         if (p != null && p.color != null) l.add("颜色处理：" + p.color);
@@ -495,7 +510,7 @@ public final class Exporter {
         }
         if (p.projected)
             w.println("# 剖面采样," + q("像素中心投影到剖面轴、每 " + n(p.binPx, 1) + " 像素一格取平均（未插值）"));
-        w.println("# 像素尺寸 (mm)," + (pixelMm > 0 ? n(pixelMm, 5) : "未设置")
+        w.println("# 像素尺寸 (mm)," + (pixelMm > 0 ? axisMm(pixelMm, pixelMm, 5) : "未设置")
                 + (r.prov != null && r.prov.nonSquare() && pixelMm > 0 ? ",垂直于条纹方向的像素间距（非方形像素；按剖面在屏幕上与条纹垂直换算）" : ""));
         w.println("# 卡上标称值 (lp/mm，实际采用)," + (r.spec.length == 0 ? "未填" : q(LinePairAnalyzer.listText(r.spec))));
         w.println("# 剖面噪声 (灰度标准差)," + n(r.noise, 3));
@@ -521,7 +536,7 @@ public final class Exporter {
                 LinePairAnalyzer.Group g = r.groups.get(k);
                 if (pos[i] >= g.startPos && pos[i] <= g.endPos) { grp = String.valueOf(k + 1); break; }
             }
-            w.println(n(pos[i], 2) + (pixelMm > 0 ? "," + n(pos[i] * pixelMm, 4) : "") + "," + n(val[i], 3) + "," + grp);
+            w.println(n(pos[i], 2) + (pixelMm > 0 ? "," + axisMm(pos[i] * pixelMm, pixelMm, 4) : "") + "," + n(val[i], 3) + "," + grp);
         }
     }
 
@@ -583,8 +598,8 @@ public final class Exporter {
         sb.append("质量状态：").append(lpStatus(r)).append('\n');
         provenance(sb, r.prov, image);
         if (pixelMm > 0) {
-            sb.append("像素尺寸：").append(r.prov != null ? r.prov.pixelText() : n(pixelMm * 1000, 2) + " µm");
-            if (r.prov != null && r.prov.nonSquare()) sb.append("；垂直于条纹方向每像素 ").append(n(pixelMm * 1000, 3)).append(" µm");
+            sb.append("像素尺寸：").append(r.prov != null ? r.prov.pixelText() : Provenance.um(pixelMm) + " µm");
+            if (r.prov != null && r.prov.nonSquare()) sb.append("；垂直于条纹方向每像素 ").append(Provenance.um(pixelMm)).append(" µm");
             sb.append("，奈奎斯特频率 ").append(n(0.5 / pixelMm, 2)).append(" lp/mm\n");
         } else sb.append("像素尺寸：未设置\n");
         sb.append("卡上标称值（实际采用）：").append(r.spec.length == 0 ? "未填" : LinePairAnalyzer.listText(r.spec) + " lp/mm，共 " + r.spec.length + " 个").append('\n');
@@ -619,7 +634,7 @@ public final class Exporter {
         StringBuilder a = new StringBuilder(program(p) + " · 线对卡");
         if (img != null) a.append(" · ").append(img);
         if (p != null && p.frame != null) a.append("（").append(p.frame).append("）");
-        a.append(" · 像素尺寸 ").append(pixelMm > 0 ? (p != null ? p.pixelText() : n(pixelMm * 1000, 2) + " µm") : "未设置");
+        a.append(" · 像素尺寸 ").append(pixelMm > 0 ? (p != null ? p.pixelText() : Provenance.um(pixelMm) + " µm") : "未设置");
         if (!r.groups.isEmpty()) a.append(" · 状态：").append(lpStatus(r));
         l.add(a.toString());
         if (p != null && p.color != null) l.add("颜色处理：" + p.color);

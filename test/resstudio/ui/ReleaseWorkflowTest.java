@@ -195,8 +195,10 @@ public class ReleaseWorkflowTest {
                         standalone.getTitle().contains("Resolution Studio") && resstudio.App.class.getProtectionDomain().getCodeSource().getLocation().toString().endsWith("Resolution-Studio.jar"));
                     return null; });
                 MainFrame standalone=event(ReleaseWorkflowTest::window);
+                WorkspaceWorkflowTest.startup(standalone);
                 NamingWorkflowTest.run(standalone, samples, new File(args[1]));
                 StudioWorkflowTest.run(standalone,samples,new File(args[1]));
+                WorkspaceWorkflowTest.run(standalone,samples,new File(args[1]));
                 event(()->{ standalone.dispose(); return null; });
                 System.out.println("Swing 独立程序 "+passed+" 项通过"); System.exit(0);
             }

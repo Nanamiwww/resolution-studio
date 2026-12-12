@@ -9,9 +9,9 @@ import java.awt.geom.RoundRectangle2D;
 public final class Widgets {
     private Widgets() {}
 
-    /** Preserve the controls when the chart is narrow on a scaled display. */
-    static final class ChartTools extends JPanel {
-        ChartTools(){super(null);setOpaque(false);}
+    /** Keep both tool groups visible, wrapping the right group below the left on narrow displays. */
+    static final class ToolRow extends JPanel {
+        ToolRow(){super(null);setOpaque(false);}
         private boolean stack(Dimension a,Dimension b){return getWidth()>0 && getWidth()<a.width+b.width+6;}
         public Dimension getPreferredSize(){
             if(getComponentCount()<2)return new Dimension(0,30);
@@ -62,36 +62,73 @@ public final class Widgets {
     /** big number with a caption */
     public static class MetricTile extends JComponent {
         private String caption, value = "—", unit = "", sub = "";
-        private boolean highlight;
+        private final boolean highlight;
         public MetricTile(String caption, boolean highlight) {
             this.caption = caption; this.highlight = highlight;
             setPreferredSize(new Dimension(150, 76));
             setMinimumSize(new Dimension(110, 76));
+            set("—", "", "");
         }
         public void set(String value, String unit, String sub) {
             this.value = value; this.unit = unit == null ? "" : unit; this.sub = sub == null ? "" : sub;
+            describe();
             repaint();
         }
-        public void setCaption(String c) { caption = c; repaint(); }
+        public void setCaption(String c) { caption = c; describe(); repaint(); }
+
+        @Override public javax.accessibility.AccessibleContext getAccessibleContext() {
+            if (accessibleContext == null) accessibleContext = new AccessibleJComponent() {};
+            return accessibleContext;
+        }
+        private void describe() {
+            getAccessibleContext().setAccessibleName(caption);
+            String reading=value + (unit.isEmpty()?"":" "+unit) + (sub.isEmpty()?"":" · "+sub);
+            getAccessibleContext().setAccessibleDescription(reading);
+            super.setToolTipText(caption + "  " + reading);
+        }
+
+        @Override public void setToolTipText(String detail) {
+            if (detail == null || detail.isEmpty()) describe();
+            else super.setToolTipText(detail);
+        }
+
+        private Font fit(Graphics2D g, String text, int style, float size, int width) {
+            Font font=Theme.font(style,size);
+            int actual=g.getFontMetrics(font).stringWidth(text);
+            return actual>width && width>0 ? font.deriveFont(Math.max(10f,size*width/actual)) : font;
+        }
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = (Graphics2D) g0.create();
             Theme.hq(g);
             RoundRectangle2D r = new RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 12, 12);
             g.setColor(highlight ? Theme.alpha(Theme.accent(), Theme.dark ? 45 : 22) : Theme.tileBg());
             g.fill(r);
-            g.setFont(Theme.font(Font.PLAIN, 12f));
+            int pad=getWidth()<138?8:12, room=getWidth()-2*pad;
+            Font units=Theme.font(Font.PLAIN,11.5f);
+            int uw=unit.isEmpty()?0:4+g.getFontMetrics(units).stringWidth(unit);
+            // For ranges and cycles/pixel, move the unit to the caption before reducing the number size.
+            boolean above = uw>0 && g.getFontMetrics(Theme.font(Font.BOLD,18f)).stringWidth(value)+uw>room;
+            String title=above ? caption+"  "+unit : caption;
+            g.setFont(fit(g,title,Font.PLAIN,12f,room));
             g.setColor(Theme.muted());
-            g.drawString(caption, 12, 21);
-            g.setFont(Theme.font(Font.BOLD, 21f));
-            FontMetrics fm = g.getFontMetrics();
+            g.drawString(title,pad,21);
+            g.setFont(fit(g,value,Font.BOLD,21f,above?room:room-uw));
             g.setColor(highlight ? Theme.accent() : Theme.text());
-            g.drawString(value, 12, 49);
-            int vx = 12 + fm.stringWidth(value) + 4;
-            g.setFont(Theme.font(Font.PLAIN, 11.5f));
+            g.drawString(value,pad,49);
+            int vx=pad+g.getFontMetrics().stringWidth(value)+4;
             g.setColor(Theme.muted());
-            g.drawString(unit, vx, 49);
-            g.setFont(Theme.font(Font.PLAIN, 11f));
-            g.drawString(sub, 12, 67);
+            if (!above) {
+                g.setFont(units);
+                g.drawString(unit,vx,49);
+            }
+            g.setFont(fit(g,sub,Font.PLAIN,11.5f,room));
+            FontMetrics fm=g.getFontMetrics();
+            String note=sub;
+            if (fm.stringWidth(note)>room) {
+                while (!note.isEmpty() && fm.stringWidth(note+"…")>room) note=note.substring(0,note.length()-1);
+                note+="…";
+            }
+            g.drawString(note,pad,67);
             g.dispose();
         }
     }
@@ -159,6 +196,13 @@ public final class Widgets {
             setFocusable(false);
             setRolloverEnabled(true);
             look();
+        }
+
+        @Override public void setToolTipText(String tip) {
+            super.setToolTipText(tip);
+            if ((getText() == null || getText().isEmpty()) && tip != null) {
+                getAccessibleContext().setAccessibleName(tip.replaceAll("<[^>]+>", " ").trim());
+            }
         }
 
         private void look() {
@@ -340,6 +384,13 @@ public final class Widgets {
             setFocusable(false);
             setRolloverEnabled(true);
             look();
+        }
+
+        @Override public void setToolTipText(String tip) {
+            super.setToolTipText(tip);
+            if ((getText() == null || getText().isEmpty()) && tip != null) {
+                getAccessibleContext().setAccessibleName(tip.replaceAll("<[^>]+>", " ").trim());
+            }
         }
 
         private void look() {

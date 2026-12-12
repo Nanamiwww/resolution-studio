@@ -20,10 +20,17 @@ public final class ExportFiles {
     interface Encoder { void write(OutputStream out) throws IOException; }
 
     static void write(File file, Encoder body) throws IOException {
+        write(file, body, () -> {});
+    }
+
+    interface BeforeCommit { void check() throws IOException; }
+
+    static void write(File file, Encoder body, BeforeCommit before) throws IOException {
         Path target = file.toPath().toAbsolutePath();
         Path temporary = Files.createTempFile(target.getParent(), ".rs-export-", ".tmp");
         try {
             try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(temporary))) { body.write(out); }
+            before.check();
             try {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException unsupported) {

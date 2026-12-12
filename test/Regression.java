@@ -72,6 +72,7 @@ public class Regression {
         section("1.6.0：采样、标定、缺失值、无符号整数和重复测量", () -> Review160.run(tmp, samples));
         section("1.7 命名、分组、批量导出与阈值", () -> Review170.run(tmp));
         if (samples!=null) section("1.7 批处理、分享与报告",()->Review172.run(tmp,samples));
+        if (samples != null) section("1.8 项目冲突、格式检查和批量输入", () -> Review180.run(tmp,new File(samples)));
         if (samples != null) section("随包示例图像", () -> samples(samples));
         System.out.printf(Locale.US, "%n%d 项通过，%d 项失败（%.1f s）%n", pass, fail, (System.currentTimeMillis() - t0) / 1000.0);
         for (String f : failed) System.out.println("  失败：" + f);
@@ -1134,8 +1135,8 @@ public class Regression {
                 && resstudio.ui.PendingInput.state(px) == CLEAN && !t.getForeground().equals(resstudio.ui.Theme.accent()), String.valueOf(px.getValue()));
         t.setText("100.0");
         check("输入 100.0：同一个数，不算没应用", resstudio.ui.PendingInput.state(px) == CLEAN, null);
-        String[][] bad = {{"12abc", "里输入的「12abc」不是有效的数值"}, {"1e5", "里输入的「1e5」不是有效的数值"}, {"200000", "里输入的「200000」超出范围（0～100000 µm）"},
-                {"-1", "里输入的「-1」超出范围（0～100000 µm）"}, {"", "是空的"}, {"1,5", "里输入的「1,5」不是有效的数值"}};
+        String[][] bad = {{"12abc", "「12abc」不是有效的数值"}, {"1e5", "「1e5」不是有效的数值"}, {"200000", "「200000」超出范围（0～100000 µm）"},
+                {"-1", "「-1」超出范围（0～100000 µm）"}, {"", "不能为空"}, {"1,5", "「1,5」不是有效的数值"}};
         for (String[] b : bad) {
             t.setText(b[0]);
             check("「" + b[0] + "」不能应用：" + b[1], resstudio.ui.PendingInput.state(px) == INVALID && b[1].equals(resstudio.ui.PendingInput.problem(px))
@@ -1143,7 +1144,7 @@ public class Regression {
                     && "error".equals(px.getClientProperty("JComponent.outline")), resstudio.ui.PendingInput.problem(px));
         }
         t.setText("abc");
-        check("提示的原话", ("「像素尺寸」里输入的「abc」不是有效的数值，不能应用。请改正后再保存项目，或按 Esc 撤销这次输入。").equals(resstudio.ui.PendingInput.message(px, "保存项目")),
+        check("像素尺寸无效时提示字段、当前输入和恢复方式", ("像素尺寸「abc」不是有效的数值。请修正后再保存项目，或按 Esc 撤销。").equals(resstudio.ui.PendingInput.message(px, "保存项目")),
                 resstudio.ui.PendingInput.message(px, "保存项目"));
         resstudio.ui.PendingInput.discard(px);
         check("撤销（Esc）：框里回到 100，不再标红", "100".equals(t.getText()) && resstudio.ui.PendingInput.state(px) == CLEAN && px.getClientProperty("JComponent.outline") == null, t.getText());
@@ -1153,7 +1154,7 @@ public class Regression {
         check("全角数字（中文输入法）：80", resstudio.ui.PendingInput.commit(px) && ((Number) px.getValue()).doubleValue() == 80, String.valueOf(px.getValue()));
         t.setText("abc");
         String note = resstudio.ui.PendingInput.settle(px);
-        check("切换模式时不能应用的输入：丢掉并说明，框里恢复", "「像素尺寸」里输入的「abc」不是有效的数值，没有应用".equals(note) && "80".equals(t.getText()), note);
+        check("切换模式时不能应用的输入：丢掉并说明，框里恢复", "像素尺寸「abc」不是有效的数值，未应用".equals(note) && "80".equals(t.getText()), note);
         t.setText("70");
         check("切换模式时能应用的输入：应用，不说明", resstudio.ui.PendingInput.settle(px) == null && ((Number) px.getValue()).doubleValue() == 70, null);
         // a field of whole numbers (line width 1 … 500 pixels)
@@ -1161,13 +1162,13 @@ public class Regression {
         resstudio.ui.PendingInput.watch(w, "线宽", "像素");
         javax.swing.JFormattedTextField wt = resstudio.ui.PendingInput.field(w);
         wt.setText("2.5");
-        check("线宽 2.5：不是整数（Swing 原来会悄悄当成 2）", resstudio.ui.PendingInput.state(w) == INVALID && "里输入的「2.5」不是整数".equals(resstudio.ui.PendingInput.problem(w)), resstudio.ui.PendingInput.problem(w));
+        check("线宽 2.5：不是整数（Swing 原来会悄悄当成 2）", resstudio.ui.PendingInput.state(w) == INVALID && "「2.5」不是整数".equals(resstudio.ui.PendingInput.problem(w)), resstudio.ui.PendingInput.problem(w));
         wt.setText("1,000");
-        check("线宽 1,000：超出范围（1～500 像素）", resstudio.ui.PendingInput.state(w) == INVALID && "里输入的「1,000」超出范围（1～500 像素）".equals(resstudio.ui.PendingInput.problem(w)), resstudio.ui.PendingInput.problem(w));
+        check("线宽 1,000：超出范围（1～500 像素）", resstudio.ui.PendingInput.state(w) == INVALID && "「1,000」超出范围（1～500 像素）".equals(resstudio.ui.PendingInput.problem(w)), resstudio.ui.PendingInput.problem(w));
         wt.setText("35");
         check("线宽 35：应用后是整数 35", resstudio.ui.PendingInput.commit(w) && Integer.valueOf(35).equals(w.getValue()), String.valueOf(w.getValue()));
         wt.setText("4294967297");
-        check("线宽 4294967297：超出范围（不会绕回成 1）", resstudio.ui.PendingInput.state(w) == INVALID && "里输入的「4294967297」超出范围（1～500 像素）".equals(resstudio.ui.PendingInput.problem(w)), resstudio.ui.PendingInput.problem(w));
+        check("线宽 4294967297：超出范围（不会绕回成 1）", resstudio.ui.PendingInput.state(w) == INVALID && "「4294967297」超出范围（1～500 像素）".equals(resstudio.ui.PendingInput.problem(w)), resstudio.ui.PendingInput.problem(w));
         javax.swing.JSpinner off = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(0, 0, Integer.MAX_VALUE, 1));
         resstudio.ui.PendingInput.watch(off, "文件头偏移", "字节");
         resstudio.ui.PendingInput.field(off).setText("4294967296");
@@ -1177,7 +1178,7 @@ public class Regression {
         thr.setEditor(new javax.swing.JSpinner.NumberEditor(thr, "0.#"));
         resstudio.ui.PendingInput.watch(thr, "判定阈值", "%");
         resstudio.ui.PendingInput.field(thr).setText("95");
-        check("判定阈值 95：提示的原话", "「判定阈值」里输入的「95」超出范围（1～90 %），不能应用。请改正后再导出，或按 Esc 撤销这次输入。".equals(resstudio.ui.PendingInput.message(thr, "导出")),
+        check("判定阈值 95：提示范围、导出和撤销方式", "判定阈值「95」超出范围（1～90 %）。请修正后再导出，或按 Esc 撤销。".equals(resstudio.ui.PendingInput.message(thr, "导出")),
                 resstudio.ui.PendingInput.message(thr, "导出"));
         resstudio.ui.PendingInput.field(thr).setText("12.5");
         check("判定阈值 12.5：可以应用", resstudio.ui.PendingInput.state(thr) == PENDING && resstudio.ui.PendingInput.commit(thr) && ((Number) thr.getValue()).doubleValue() == 12.5, null);
@@ -1190,7 +1191,7 @@ public class Regression {
         t.setText("-0");
         check("像素尺寸 -0：就是 0（不提示超出范围）", resstudio.ui.PendingInput.commit(px) && ((Number) px.getValue()).doubleValue() == 0, resstudio.ui.PendingInput.problem(px));
         t.setText("NaN");
-        check("像素尺寸 NaN：不是有效的数值", resstudio.ui.PendingInput.state(px) == INVALID && "里输入的「NaN」不是有效的数值".equals(resstudio.ui.PendingInput.problem(px)), resstudio.ui.PendingInput.problem(px));
+        check("像素尺寸 NaN：不是有效的数值", resstudio.ui.PendingInput.state(px) == INVALID && "「NaN」不是有效的数值".equals(resstudio.ui.PendingInput.problem(px)), resstudio.ui.PendingInput.problem(px));
         resstudio.ui.PendingInput.discard(px);
         // a field that applies while typing (the calibration's known length): only text that is no number is left over
         javax.swing.JSpinner mm = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(10.0, 0.001, 100000.0, 1.0));
@@ -1199,7 +1200,7 @@ public class Regression {
         resstudio.ui.PendingInput.watch(mm, "实际长度", "mm");
         check("边输入边应用的框：换成严格解析后仍边输入边应用", ((javax.swing.text.DefaultFormatter) resstudio.ui.PendingInput.field(mm).getFormatter()).getCommitsOnValidEdit(), null);
         resstudio.ui.PendingInput.field(mm).setText("0");
-        check("实际长度 0：超出范围（0.001～100000 mm）", resstudio.ui.PendingInput.state(mm) == INVALID && "里输入的「0」超出范围（0.001～100000 mm）".equals(resstudio.ui.PendingInput.problem(mm)), resstudio.ui.PendingInput.problem(mm));
+        check("实际长度 0：超出范围（0.001～100000 mm）", resstudio.ui.PendingInput.state(mm) == INVALID && "「0」超出范围（0.001～100000 mm）".equals(resstudio.ui.PendingInput.problem(mm)), resstudio.ui.PendingInput.problem(mm));
     }
 
     static void review151(File tmp) throws Exception {
@@ -1265,8 +1266,8 @@ public class Regression {
             String t1 = lr.limitText("lp/mm");
             CardGen c2 = CardGen.make(900, 240, 0.05, 1.6, 0, 0, 11);
             String t2 = card(c2, 40.5, 860.5, 20, CardGen.FREQS).limitText("lp/mm");
-            check("插值说明写明 ±7% 的来源和适用范围", lr.limitType == LinePairAnalyzer.LIMIT_BETWEEN && t1.contains("高斯模糊、3 线组卡的模拟") && t1.contains("不是实测图像的误差保证"), t1);
-            check("估计值说明同样写明", t2.contains("≈") && t2.contains("高斯模糊、3 线组卡的模拟") && t2.contains("不是实测图像的误差保证"), t2);
+            check("插值说明写明 ±7% 的来源和适用范围", lr.limitType == LinePairAnalyzer.LIMIT_BETWEEN && t1.contains("高斯模糊、3 线组卡的模拟") && t1.contains("实测误差需单独评估"), t1);
+            check("估计值说明同样写明", t2.contains("≈") && t2.contains("高斯模糊、3 线组卡的模拟") && t2.contains("实测误差需单独评估"), t2);
         } finally { CardGen.FREQS = keep; }
     }
 

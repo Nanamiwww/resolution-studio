@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Resolution Studio 使用手册 · @@VERSION@@</title>
+<style>
+:root{--ink:#162640;--blue:#174db8;--soft:#eaf2ff;--muted:#526681;--edge:#d9e2ef;--side:292px;--bar:62px}
+*{box-sizing:border-box}
+html{color:var(--ink);font:16px/1.8 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;background:#f1f5fa;scroll-padding-top:calc(var(--bar) + 18px)}
+body,h1,h2,h3,p,ol,ul,figure{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:#fff;border:1px solid var(--edge);border-radius:8px;padding:5px 12px}
+button:hover{border-color:#91afdc;background:#f6f9ff}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #1368dc;outline-offset:2px}
+[hidden]{display:none!important}
+.top{position:fixed;top:0;left:0;right:0;z-index:6;height:var(--bar);display:flex;align-items:center;gap:16px;padding:0 24px;background:white;border-bottom:1px solid var(--edge)}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.25px;color:var(--ink)}
+.brand svg{flex:none}
+.spacer{flex:1}
+.top button{font-size:14px}
+#menu,#shade{display:none}
+#side{position:fixed;inset:var(--bar) auto 0 0;z-index:4;width:var(--side);background:white;border-right:1px solid var(--edge);display:flex;flex-direction:column}
+.search{padding:20px 16px 10px}
+.search input{border:1px solid #bac9dd;border-radius:8px;padding:8px 11px;background:#f6f8fc;font-size:14px;width:100%}
+.search input::placeholder{color:var(--muted)}
+#count{font-size:13px;color:var(--muted);margin:8px 4px 0}
+#links{overflow:auto;padding:0 13px 35px;overscroll-behavior:contain}
+.group h3{margin:16px 10px 6px;font-size:13px;letter-spacing:.4px;color:var(--muted)}
+.group a{color:#243852;display:flex;align-items:baseline;padding:6px 10px;gap:11px;font-size:14px;border-radius:7px;line-height:1.6}
+.group a span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.group a:hover{background:#f2f5fa;text-decoration:none}
+.group a[aria-current]{background:var(--soft);color:var(--blue);font-weight:700}
+.group a[aria-current] span{color:var(--blue)}
+.matches a:first-child{background:var(--soft);color:var(--blue);font-weight:600}
+main{padding:calc(var(--bar) + 26px) 26px 60px calc(var(--side) + 26px)}
+.paper{background:white;max-width:1020px;margin:0 auto 24px;padding:clamp(23px,3vw,47px);border:1px solid var(--edge);border-radius:14px;overflow-wrap:anywhere}
+.cover{background:#142e56;color:white;position:relative}
+.cover h1,.cover h2{font-size:clamp(29px,3vw,40px);line-height:1.36;letter-spacing:-.7px}
+.cover h1 span{display:none}
+.cover p{font-size:15px;max-width:760px;margin:11px 0 18px;color:#d6e7ff}
+.eyebrow{font-size:14px;color:#b4ceff;margin-bottom:7px;letter-spacing:.4px}
+.quick{display:flex;flex-wrap:wrap;gap:10px}
+.quick a{font-weight:600;background:white;color:#193964;padding:7px 16px;border-radius:7px;font-size:14px}
+.quick a:hover{background:#e1ebff;text-decoration:none}
+.print-index,.print-hint{display:none}
+.topic{display:flex;gap:12px;align-items:center;color:var(--blue);font-weight:600;font-size:14px}
+.topic b{font:700 15px/28px "Segoe UI",sans-serif;text-align:center;border-radius:6px;display:inline-block;min-width:34px;background:#184baf;color:white;font-variant-numeric:tabular-nums}
+h2{font-size:clamp(24px,2.4vw,32px);line-height:1.35;margin:10px 0 12px;letter-spacing:-.25px}
+article>p:first-of-type{color:#334b68}
+article p,article li,.note{text-wrap:pretty}
+article h3{font-size:19px;line-height:1.5;margin:23px 0 9px}
+article p+p{margin-top:12px}
+code{font:.9em/1.6 Consolas,"Microsoft YaHei",monospace;padding:.08em .34em;border-radius:4px;background:#edf3fb;color:#183868;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+figure{margin:21px 0 24px;padding:14px;background:#f5f8fc;border:1px solid #e2eaf5;border-radius:10px;text-align:center}
+.shot{display:block;position:relative;max-width:100%;margin:auto;padding:0;border:none;background:none}
+.shot img{display:block;max-width:100%;width:auto;height:auto;max-height:610px;margin:auto;cursor:zoom-in}
+.shot span{position:absolute;right:0;bottom:100%;color:white;background:#193a68;padding:3px 12px;font-size:13px;border-radius:7px 7px 0 0;visibility:hidden}
+.shot:hover span,.shot:focus-visible span{visibility:visible}
+figure[data-figure=quality] img,figure[data-figure=report] img,figure[data-figure=raw] img{max-height:490px}
+figure[data-figure=preset] img{max-height:282px}
+figure[data-figure$="-export"] img{max-height:410px}
+ol{list-style:none;padding:0;counter-reset:step;margin-top:10px}
+ol li{counter-increment:step;position:relative;padding-left:39px}
+ol li::before{content:counter(step);position:absolute;top:2px;left:0;font:700 15px/26px "Segoe UI",sans-serif;text-align:center;width:26px;background:#0c3665;color:#fff;border-radius:50%}
+li+li{margin-top:11px}
+ul{padding-left:1.35em;margin:5px 0 0}
+ul li::marker{color:var(--blue)}
+.note{margin-top:22px;border-left:4px solid #cb540e;border-radius:0 7px 7px 0;background:#fff7ec;padding:13px 18px;font-size:15px;color:#533214}
+.note strong{color:#863600}
+footer{display:flex;justify-content:space-between;gap:15px;margin-top:26px;padding-top:12px;border-top:1px solid var(--edge);font-size:13px;line-height:1.45;color:var(--muted)}
+footer a::after{content:"　↑ 目录"}
+footer span{font-variant-numeric:tabular-nums}
+dialog{width:min(96vw,1920px);max-width:none;height:94vh;height:94dvh;max-height:none;border:none;border-radius:12px;background:#f3f6fb;padding:0;color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#0d1a32c9}
+html:has(dialog[open]){overflow:hidden}
+.zoomhead{display:flex;align-items:center;gap:10px;padding:11px 16px;background:#fff;border-bottom:1px solid var(--edge);font-size:14px}
+.zoomhead strong{flex:1;min-width:0}
+.zoomhead button{white-space:nowrap}
+#view{display:flex;padding:14px;overflow:auto;flex:1;min-height:0}
+#large{max-width:100%;max-height:100%;margin:auto;object-fit:contain;cursor:zoom-in;flex:none}
+#view.actual #large{max-width:none;max-height:none;cursor:zoom-out}
+@media screen and (max-width:1000px) {
+ :root{--side:263px;--bar:54px}
+ .top{gap:9px;padding:0 13px}
+ .top button{font-size:13px;padding:4px 9px}
+ .brand{font-size:15px;gap:8px}
+ .brand svg{width:25px}
+ #menu{display:block}
+ #side{display:none;width:min(87vw,335px)}
+ body.open #side{display:flex}
+ body.open #shade{display:block;position:fixed;inset:var(--bar) 0 0;z-index:3;background:#162b486b}
+ body.open{overflow:hidden}
+ .search input{font-size:16px}
+ main{padding:calc(var(--bar) + 12px) 12px 40px}
+ .paper{padding:21px;margin-bottom:14px}
+ figure{padding:6px;margin:17px 0}
+}
+@media screen and (max-width:560px) {
+ .brand{white-space:nowrap;font-size:14px}
+ .top{gap:7px;padding:0 10px}
+ .print-tail{display:none}
+ .paper{padding:18px 16px;font-size:15px}
+ .quick a{padding:6px 10px}
+ ol li{padding-left:31px}
+ ol li::before{font-size:13px;width:22px;line-height:22px}
+ .note{padding:11px 13px;font-size:14px}
+ footer{font-size:11px;flex-wrap:wrap;gap:6px}
+ .zoomhead{flex-wrap:wrap}
+ .zoomhead strong{flex-basis:100%;font-size:13px}
+ #view{padding:6px}
+}
+@page{size:A4 portrait;margin:0}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ html,body{background:white;margin:0;padding:0;font-size:16px;line-height:1.64;color:#1b2b42;overflow:visible!important;scroll-padding:0}
+ #side,.top,.quick,#shade,dialog,dialog[open],.shot span{display:none!important}
+ main{padding:0;margin:0}
+ .paper{margin:0;max-width:none;min-height:296mm;width:210mm;padding:12.5mm 14mm 9mm;border:0;border-radius:0;display:flex;flex-direction:column;break-inside:avoid;box-shadow:none}
+ article.paper{break-before:page}
+ .cover{background:#fff;color:var(--ink)}
+ .cover .intro{padding:9mm 10mm;background:#142e56;color:white;border-radius:9px}
+ .cover h1{font-size:32px}
+ .cover h1 span{display:inline}
+ .cover p{font-size:15px;margin:9px 0 0;color:#e5efff}
+ .cover .print-hint{display:block;font-size:14px;color:#364a66;margin:14px 0}
+ .print-index{display:grid;grid-template-columns:1fr 1fr;column-gap:10mm;row-gap:5mm;margin:6mm 0}
+ .print-index .group h3{border-bottom:1px solid #a8bedf;margin:0 0 6px;padding:0 0 5px;font-size:15.8px;color:#164699}
+ .print-index .group a{padding:2.5px 0;font-size:14.3px;line-height:1.5}
+ .print-index .group a span{font-size:13px;color:#264d89}
+ .topic{font-size:13px;gap:10px}
+ .topic b{font-size:14px;line-height:26px;min-width:33px}
+ h2{font-size:26px;margin:9px 0}
+ h3,article h3{font-size:17px;margin:14px 0 5px;break-after:avoid}
+ article>p:first-of-type{font-size:inherit;line-height:1.6}
+ article p+p{margin-top:7px}
+ figure{padding:7px;margin:14px 0 13px;break-inside:avoid}
+ .shot{border-radius:0}
+ .paper figure .shot img{max-height:var(--picture,90mm);max-width:100%;width:auto;height:auto}
+ #workspace,#frames,#pitch{--picture:55mm}
+ #raw,#quality,#project{--picture:90mm}
+ #tools,#bars,#repeat,#records,#batch{font-size:15px}
+ #workspace,#frames,#groups,#checks,#validation,#files{font-size:16.5px;line-height:1.75}
+ #quality{--picture:95mm}
+ #checks h3,#files h3,#validation h3{margin-top:21px}
+ #templates{--picture:58mm}
+ #naming,#history,#keys{--picture:110mm}
+ #ctf,#edge{--picture:112mm}
+ #bars{--picture:107mm}
+ #edge-export,#bars-export{--picture:84mm}
+ #share,#report{--picture:80mm}
+ #imagej{--picture:45mm}
+ ol{margin-top:1px}
+ ol li{padding-left:31px}
+ ol li::before{top:1px;font-size:13.5px;width:22px;line-height:22px}
+ li+li{margin-top:7px}
+ ul{margin:0;padding-left:1.28em}
+ .note{font-size:15px;line-height:1.6;margin:15px 0 2px;padding:10px 14px}
+ footer{font-size:12px;margin-top:auto;padding:14px 0 0;border:none;position:relative}
+ footer::before{content:"";position:absolute;top:5px;left:0;right:0;border-top:1px solid var(--edge)}
+ footer a{color:var(--muted)}
+ footer a::after{content:""}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button type="button" id="menu" aria-expanded="false" aria-controls="side">目录</button>
+  <a class="brand" href="#contents">
+    <svg width="32" height="32" viewBox="0 0 100 100" aria-hidden="true">
+      <defs><linearGradient id="logo" x2="1" y2="1"><stop stop-color="#4f7bff"/><stop offset="1" stop-color="#2b3fd1"/></linearGradient></defs>
+      <rect width="100" height="100" rx="23" fill="url(#logo)"/>
+      <path d="M17 20h8.5v42H17zm17 0h7v42h-7zm14 0h5.6v42H48zm11 0h4.5v42H59zm9 0h3.6v42H68zm7 0h3v42h-3z" fill="#fff"/>
+      <path d="M17 70C38 70 53 84 83 84" stroke="#ffd25a" fill="none" stroke-width="7" stroke-linecap="round"/>
+    </svg>
+    Resolution Studio
+  </a>
+  <span class="spacer"></span>
+  <button type="button" id="print">打印<span class="print-tail"> / 保存 PDF</span></button>
+</header>
+<div id="shade"></div>
+<aside id="side" aria-label="手册目录">
+  <div class="search">
+    <input type="search" id="query" placeholder="搜索功能、术语或快捷键" aria-label="搜索全部章节" autocomplete="off">
+    <div id="count" role="status"></div>
+  </div>
+  <nav id="links" aria-label="按主题浏览">@@TOC@@</nav>
+</aside>
+<main>
+  <section class="paper cover" id="contents">
+    <div class="intro">
+      <div class="eyebrow">空间分辨率分析　 /　 @@VERSION@@</div>
+      <h1><span>Resolution Studio </span>使用手册</h1>
+      <p>橙框标出控件或读数，编号对应图下的步骤。首次使用可打开「刃边 MTF」示例，按 Ctrl+S 加入对比，再按 Ctrl+Shift+S 保存项目。</p>
+      <div class="quick"><a href="#start">启动与示例</a><a href="#edge">刃边测量</a><a href="#bars">线对测量</a><a href="#batch">批量分析</a><a href="#keys">快捷键</a></div>
+    </div>
+    <nav class="print-index" aria-label="打印目录">@@TOC@@</nav>
+    <p class="print-hint">目录中的编号对应各节页眉。点击标题可跳转，点击页脚可返回目录。文中读数来自模拟示例，实际测量前请先核对原图、标定与测量条件。</p>
+  </section>
+  @@SECTIONS@@
+</main>
+<dialog id="light" aria-labelledby="caption">
+  <div class="zoomhead"><strong id="caption"></strong><button id="scale" type="button">原始大小</button><button id="close" type="button" autofocus>关闭</button></div>
+  <div id="view"><img id="large" alt=""></div>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const query = byId('query'), nav = byId('links'), menu = byId('menu');
+const links = [...nav.querySelectorAll('a')];
+const pages = links.map(link => byId(link.hash.slice(1)));
+const compact = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+const headings = pages.map(p => compact(p.querySelector('h2').textContent));
+const topics = pages.map(p => compact(p.dataset.terms).split('|'));
+const source = pages.map((p,i) => compact([...p.children].filter(c=>!c.matches('header,footer'))
+    .map(c=>c.textContent).join(' ') + (p.querySelector('img')?.alt || '')) + headings[i] + '|' + topics[i].join('|'));
+const directory = [...nav.children], home = links.map(a=>a.parentNode);
+const matches = document.createElement('div');
+matches.className = 'group matches';
+let visible=links;
+function score(i,words) {
+    const key=words.join('');
+    if(headings[i]===key || topics[i].includes(key))return 1000;
+    if(headings[i].includes(key))return 900;
+    let value=0;
+    for(const w of words) {
+        if(!source[i].includes(w))return -1;
+        value+=topics[i].includes(w)?10:headings[i].includes(w)?5:1;
+    }
+    return value/words.length;
+}
+function toggleNav(show) {
+    menu.setAttribute('aria-expanded',String(show));
+    document.body.classList.toggle('open',show);
+    if(show) query.focus({preventScroll:true});
+}
+menu.onclick = () => toggleNav(!document.body.classList.contains('open'));
+byId('shade').onclick = () => toggleNav(false);
+byId('print').onclick = () => window.print();
+function filter() {
+    const raw=query.value.trim();
+    if(raw) {
+        const terms=raw.split(/\s+/).map(compact);
+        visible=links.map((a,i)=>({a,rank:score(i,terms)})).filter(x=>x.rank>=0)
+                .sort((a,b)=>b.rank-a.rank).map(x=>x.a);
+        matches.replaceChildren(...visible);
+        nav.replaceChildren(matches);
+    } else {
+        visible=links;
+        links.forEach((a,i)=>home[i].append(a));
+        nav.replaceChildren(...directory);
+    }
+    const count=visible.length;
+    byId('count').textContent = count ? (query.value.trim() ? '匹配 '+count+' 节 · 回车打开首项' : '共 '+pages.length+' 节 · 点击插图可放大')
+            : '无匹配章节，请换一个关键词';
+    nav.scrollTop=0;
+}
+query.oninput = filter;
+query.onkeydown = e => {
+    if(e.isComposing) return;
+    const first=visible[0];
+    if(e.key==='Enter' && first) {e.preventDefault(); first.click();}
+    if(e.key==='ArrowDown' && first) {e.preventDefault(); first.focus();}
+    if(e.key==='Escape' && query.value) {e.preventDefault();e.stopPropagation();query.value='';filter();}
+};
+nav.addEventListener('keydown',e=>{
+    const i=visible.indexOf(e.target);
+    if(i<0 || !['ArrowUp','ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    (e.key==='ArrowUp' ? (visible[i-1] || query) : (visible[i+1] || e.target)).focus();
+});
+document.querySelectorAll('a[href^="#"]').forEach(a=>{
+    a.addEventListener('click',()=>{
+        toggleNav(false);
+        const dest=byId(a.hash.slice(1));
+        if(dest && location.hash===a.hash) dest.scrollIntoView();
+    });
+});
+document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !byId('light').open && document.body.classList.contains('open')) {
+        toggleNav(false);menu.focus();
+    }
+});
+function active() {
+    const current=pages.reduce((last,p,i)=>p.getBoundingClientRect().top<=108?i:last,-1);
+    const prev=links.find(a=>a.hasAttribute('aria-current')), next=links[current];
+    if(prev===next)return;
+    if(prev)prev.removeAttribute('aria-current');
+    if(!next)return;
+    next.setAttribute('aria-current','location');
+    if(!query.value && !nav.contains(document.activeElement)) {
+        const r=next.getBoundingClientRect(), bounds=nav.getBoundingClientRect();
+        if(r.bottom>bounds.bottom || r.top<bounds.top) nav.scrollTop+=r.top-bounds.top-nav.clientHeight/3;
+    }
+}
+filter();
+window.addEventListener('scroll',active,{passive:true});
+window.addEventListener('load',active);
+const light=byId('light'),large=byId('large'),view=byId('view'),scale=byId('scale');
+function size(actual) {
+    view.classList.toggle('actual',actual);
+    scale.textContent=actual?'适应窗口':'原始大小';
+    if(!actual){view.scrollLeft=0;view.scrollTop=0;}
+}
+document.querySelectorAll('.shot').forEach(button=>button.onclick=()=>{
+    const image=button.querySelector('img');
+    byId('caption').textContent=image.alt;
+    large.alt=image.alt;
+    large.src=image.src;
+    size(false);
+    if(typeof light.showModal==='function') light.showModal();
+    else window.open(image.src,'_blank','noopener');
+});
+scale.onclick=large.onclick=()=>size(!view.classList.contains('actual'));
+byId('close').onclick=()=>light.close();
+light.addEventListener('click',e=>{if(e.target===view || e.target===light)light.close();});
+</script>
+</body>
+</html>

@@ -12,6 +12,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from scripts.manual import PDF, PDF_RECORD, build_manual, manual_index, print_edition
+
 ROOT = Path(__file__).resolve().parent
 BUILD = Path(os.environ.get("RESSTUDIO_BUILD", ROOT / "_build")).resolve()
 DIST = ROOT / "dist"
@@ -136,7 +138,7 @@ def files(folder):
 
 def project_bytes(path):
     data = path.read_bytes()
-    if path.suffix in {".java", ".py", ".sh", ".bat", ".yml", ".md", ".txt", ".cff", ".csv", ".rsproj"} or path.name in {".gitignore", ".gitattributes", "LICENSE"}:
+    if path.suffix in {".java", ".py", ".html", ".sh", ".bat", ".yml", ".md", ".txt", ".cff", ".csv", ".rsproj"} or path.name in {".gitignore", ".gitattributes", "LICENSE"}:
         return data.replace(b"\r\n", b"\n")
     return data
 
@@ -152,7 +154,11 @@ def portable_manual():
                 for name in ("docs/manual.md", "CHANGELOG.md")]
     guide = "\n\n".join(sections) + "\n"
     guide = re.sub(r"(?m)^!\[.*?\]\(.*?\)\n", "", guide)
+    guide = re.sub(r'(?m)^<a id="[^"]+"></a>\n*', "", guide)
     guide = re.sub(r"(?m)^#{1,4} ", "", guide)
+    guide = re.sub(r"(?m)^> ", "", guide).replace("**", "")
+    guide = guide.replace("Resolution Studio 使用手册\n", "Resolution Studio 使用手册\n\n图文版请打开同目录的「使用手册.html」。\n", 1)
+    guide = re.sub(r"\n{3,}", "\n\n", guide)
     guide = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\n]+)\)", r"\1 (\2)", guide)
     guide = re.sub(r"\[([^\]\n]+)\]\([^)]+\)", r"\1", guide)
     return guide.replace("`", "").replace("\n", "\r\n").encode("utf-8-sig")
@@ -189,7 +195,7 @@ def package_jars(work, version):
     ij, laf = dependencies()
     app = work / "classes"
     compile_java((ROOT / "src").rglob("*.java"), app, classpath=[ij, laf])
-    common = {**files(laf), **files(app)}
+    common = {**files(laf), **files(app), "resstudio/ui/manual-index.tsv": manual_index()}
     manifest = "Manifest-Version: 1.0\r\nMulti-Release: true\r\nImplementation-Version: " + version + "\r\n"
     plugin = work / "Resolution_Studio.jar"
     write_zip(plugin, {**common, "META-INF/MANIFEST.MF": (manifest + "\r\n").encode(),
@@ -206,7 +212,7 @@ def main():
     parser.add_argument("--ui", action="store_true", help="also run Swing integration tests (needs a desktop or Xvfb)")
     args = parser.parse_args()
     version = re.search(r'VERSION = "([^"]+)"', (ROOT / "src/resstudio/ui/MainFrame.java").read_text(encoding="utf-8")).group(1)
-    tag = os.environ.get("GITHUB_REF")
+    tag = os.environ.get("GITHUB_REF", "")
     if tag and tag.startswith("refs/tags/") and tag != "refs/tags/v" + version:
         raise ValueError("Tag and application version differ")
     if tag and tag.startswith("refs/tags/"):
@@ -215,6 +221,9 @@ def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD) as temp:
         work = Path(temp)
+        manual = build_manual(version)
+        print_data = print_edition(manual, required=tag.startswith("refs/tags/"))
+        (work / "使用手册.html").write_bytes(manual)
         standalone, plugin = package_jars(work, version)
         tests = work / "tests"
         compile_java((ROOT / "test").rglob("*.java"), tests, classpath=[standalone, plugin])
@@ -223,6 +232,8 @@ def main():
         subprocess.run(java[:1] + ["-Djava.awt.headless=true"] + java[1:-1] + [os.pathsep.join(map(str, [tests, standalone])),
                        "Regression", str(ROOT / "samples")], check=True)
         if args.ui:
+            # Match the installed location for sample discovery and read-only project checks.
+            shutil.copytree(ROOT / "samples", work / "示例图像")
             ij, _ = dependencies()
             for mode, jars in [("standalone",[standalone]), ("plugin",[plugin,ij])]:
                 subprocess.run(java[:-1] + [os.pathsep.join(map(str,[tests]+jars)), "resstudio.ui.ReleaseWorkflowTest",
@@ -234,7 +245,7 @@ def main():
         for directory, entries in [("src",project_files(ROOT / "src",{".java"})), ("test",project_files(ROOT / "test",{".java",".py"})),
                                    ("samples", samples), (".github", project_files(ROOT / ".github", {".yml", ".md"})),
                                    ("docs", project_files(ROOT / "docs", {".md", ".png", ".gif"})),
-                                   ("scripts", project_files(ROOT / "scripts", {".py"})),
+                                   ("scripts", project_files(ROOT / "scripts", {".py", ".html"})),
                                    ("licenses", project_files(ROOT / "licenses", {".txt"}))]:
             contents.update({directory + "/" + k: v for k, v in entries.items()})
         for name in ["README.md", "README.en.md", "CHANGELOG.md", "CITATION.cff", "LICENSE",
@@ -242,24 +253,36 @@ def main():
             contents[name] = project_bytes(ROOT / name)
         archive_name = "docs/downloads/Resolution-Studio-examples.zip"
         contents[archive_name] = (ROOT / archive_name).read_bytes()
+        if print_data:
+            contents[PDF.relative_to(ROOT).as_posix()] = print_data
+            contents[PDF_RECORD.relative_to(ROOT).as_posix()] = PDF_RECORD.read_text(encoding="utf-8").encode("utf-8")
         write_zip(source, {prefix + "-src/" + k: v for k, v in contents.items()})
         launcher = work / "launcher.bat"
         subprocess.run([sys.executable, str(ROOT / "to_gbk.py"), str(ROOT / "launcher.bat"), str(launcher)], check=True)
         release = work / (prefix + "-app.zip")
         bundle = {"Resolution-Studio.jar": standalone.read_bytes(), "插件版/Resolution_Studio.jar": plugin.read_bytes(),
                   "启动 Resolution Studio.bat": launcher.read_bytes(), "源码.zip": source.read_bytes(),
-                  "使用说明.txt": portable_manual(), "LICENSE": contents["LICENSE"],
+                  "使用手册.html": manual, "使用说明.txt": portable_manual(), "LICENSE": contents["LICENSE"],
                   "CITATION.cff": contents["CITATION.cff"]}
         bundle.update({name: data for name, data in contents.items() if name.startswith("licenses/")})
         bundle.update({"示例图像/" + k: v for k, v in samples.items()})
         write_zip(release, {prefix + "/" + k: v for k, v in bundle.items()})
         sums = work / "SHA256SUMS.txt"
-        sums.write_bytes("".join(digest(p) + "  " + p.name + "\n" for p in (release, source)).encode())
+        downloads = [release, source]
+        if print_data:
+            printout = work / (prefix + "-manual.pdf")
+            printout.write_bytes(print_data)
+            downloads.append(printout)
+        sums.write_bytes("".join(digest(p) + "  " + p.name + "\n" for p in downloads).encode())
         notes = work / "RELEASE_NOTES.md"
-        subprocess.run([sys.executable, str(ROOT / "scripts/release_notes.py"), "v" + version, str(sums),
-                        "--output", str(notes)], check=True)
+        if "-preview." in version and not tag.startswith("refs/tags/"):
+            # A local preview has no remote tag or downloadable release assets.
+            shutil.copyfile(ROOT / "docs/releases" / ("v" + version + ".md"), notes)
+        else:
+            subprocess.run([sys.executable, str(ROOT / "scripts/release_notes.py"), "v" + version, str(sums),
+                            "--output", str(notes)], check=True)
         DIST.mkdir(exist_ok=True)
-        for path in (standalone, plugin, source, release, sums, notes):
+        for path in [standalone, plugin, *downloads, sums, notes]:
             path.replace(DIST / path.name)
         print("Built and verified", prefix)
 

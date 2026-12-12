@@ -14,70 +14,51 @@ public final class BatchRun {
     public static final class Summary {
         public final List<String[]> rows=new ArrayList<>();
         public int ok,skipped,failed;
-        public String counts(){return "完成 "+ok+"    跳过 "+skipped+"    失败 "+failed;}
+        private boolean inspection;
+        public String counts(){return (inspection?"就绪 ":"完成 ")+ok+"    跳过 "+skipped+"    失败 "+failed;}
     }
     private static class Skip extends Exception {Skip(String why){super(why);}}
     private static void check(boolean b,String why)throws Skip {if(!b)throw new Skip(why);}
     private static String n(double v){return Double.isFinite(v)?String.format(Locale.ROOT,"%.8g",v):"";}
+    public static boolean supports(File f) {
+        String name = f.getName();
+        int dot = name.lastIndexOf('.');
+        if (dot < 0) return false;
+        switch (name.substring(dot+1).toLowerCase(Locale.ROOT)) {
+            case "tif": case "tiff": case "png": case "bmp":
+            case "jpg": case "jpeg": case "dcm": case "dicom": return true;
+            default: return false;
+        }
+    }
+
+    private static void validate(List<File> files, RoiPlan plan, boolean common) throws IOException {
+        if (files.isEmpty()) throw new IOException("请选择图像");
+        if (plan == null) throw new IOException("请载入 ROI 方案");
+        if (common && !(plan.pitch > 0)) throw new IOException("方案缺少已确认的标定");
+    }
+
+    /** Decode images and check compatibility without measuring or writing. The actual run reads each input again. */
+    public static Summary inspect(List<File> files, RoiPlan plan, boolean common, Progress progress) throws IOException {
+        validate(files, plan, common);
+        Summary summary = new Summary();
+        summary.inspection = true;
+        process(files, plan, common, null, progress, null, summary);
+        progress.step(100, "检查完成");
+        return summary;
+    }
+
     public static Summary run(File target,List<File> files,RoiPlan plan,boolean common,String version,Progress progress) throws IOException {
-        if(files.isEmpty())throw new IOException("请选择图像");
-        if(common && plan.pitch<=0)throw new IOException("方案没有已确认的标定");
-        for(File f:files) if(target.getCanonicalFile().equals(f.getCanonicalFile()))throw new IOException("输出不能覆盖输入图像");
+        validate(files, plan, common);
+        File output = target.getCanonicalFile();
+        for (File file : files) {
+            Progress.check();
+            if (output.equals(file.getCanonicalFile())) throw new IOException("输出不能覆盖输入图像");
+        }
         Summary summary=new Summary();
         ExportFiles.write(target,out->{
-            Set<File> seen=new HashSet<>();
             try(ZipOutputStream zip=new ZipOutputStream(out,StandardCharsets.UTF_8)){
                 zip.putNextEntry(new ZipEntry("测量方案.rsroi"));zip.write(plan.bytes());zip.closeEntry();
-                for(int i=0;i<files.size();i++) {
-                    File f=files.get(i);final int ix=i;
-                    String id=String.format(Locale.ROOT,"%03d",i+1);
-                    String name=f.getName(), prefix="数据/"+id+"_"+Naming.safeStem(Naming.stem(name));
-                    Progress nested=(pct,msg)->progress.step((int)(98.0*(ix+Math.max(0,pct)/100.)/files.size()),
-                            (ix+1)+" / "+files.size()+"   "+name+"   ·   "+msg);
-                    nested.step(0,"检查文件"); Progress.check();
-                    String[] row={id,name,"","","","","","","","","","","",""};
-                    try {
-                        check(f.isFile()&&f.canRead(),"文件不可读");
-                        check(seen.add(f.getCanonicalFile()),"重复文件");
-                        check(name.toLowerCase(Locale.ROOT).matches(".*\\.(tiff?|png|bmp|jpe?g|dcm|dicom)$"),"不支持的格式");
-                        check(f.length()>0,"空文件");
-                        long stamp=f.lastModified(),bytes=f.length();
-                        try{row[11]=ProjectIO.sha256(f,()->{Progress.check();return false;});}
-                        catch(IOException ex){Progress.check();throw new Skip("无法校验图像");}
-                        ij.io.Opener reader=new ij.io.Opener();reader.setSilentMode(true);
-                        ij.ImagePlus raw=reader.openImage(f.getAbsolutePath());
-                        if(raw==null)throw new IllegalArgumentException("图像解码失败");
-                        check(f.length()==bytes && f.lastModified()==stamp,"读取期间文件已变化");
-                        check(raw.getWidth()==plan.width && raw.getHeight()==plan.height,"图像尺寸与方案不符");
-                        check(raw.getBitDepth()==plan.depth,"原始位深与方案不符");
-                        check(raw.getNChannels()==plan.channels && LoadedImage.kindOf(raw)==plan.kind,"颜色或通道数与方案不符");
-                        check(raw.getNSlices()==plan.slices && raw.getNFrames()==plan.times,"Z / T 帧结构与方案不符");
-                        LoadedImage img=new LoadedImage(raw,f,plan.autoColor?-1:plan.color,plan.mask);
-                        check(img.colorMode==plan.color,"自动颜色处理与方案不符");
-                        check(plan.frame==0 ? img.frames()==plan.frames : img.frames()>=plan.frame,"帧数不符");
-                        img.setAverage(plan.frame==0);img.setFrame(Math.max(1,plan.frame));
-                        double nativePitch=img.pixelSizeFromDensityTag()?0:img.calibratedPixelSizeMm();
-                        if(!(nativePitch>0))nativePitch=0;
-                        double pitch=common?plan.pitch:nativePitch;
-                        double aspect=common?plan.aspect:nativePitch>0?img.pixelAspect():1;
-                        if(common && nativePitch>0)check(Math.abs(nativePitch/plan.pitch-1)<.001 &&
-                                Math.abs(img.pixelAspect()-plan.aspect)<.002,"文件标定与统一标定冲突");
-                        check(pitch>0 || plan.pitch==0,"缺少可信标定，请核对后选择统一标定");
-                        String source=common?"批量方案（已确认）":pitch>0?"文件标定":"未标定";
-                        String frame=plan.frame==0?img.frames()+" 帧平均":"第 "+plan.frame+" 帧";
-                        Provenance prov=new Provenance(version,name,frame,img.colorNote,img.valueNote,pitch,aspect,source,false,img.colorAssumption());
-                        row[3]=frame; row[4]=source;row[5]=n(pitch*1000);
-                        row[6]=pitch>0?"lp/mm":"cycles/pixel";
-                        if(plan.card)card(img,plan,prov,prefix,row,zip,nested);
-                        else edge(img,plan,prov,prefix,row,zip,nested);
-                        row[2]="完成";summary.ok++;
-                    }catch(CancellationException stop){throw stop;}
-                    catch(Skip skip){row[2]="跳过";row[10]=skip.getMessage();summary.skipped++;}
-                    catch(RuntimeException err){
-                        row[2]="失败";row[10]=err instanceof IllegalArgumentException ? err.getMessage() : "读取或计算失败";summary.failed++;
-                    }
-                    summary.rows.add(row);
-                }
+                process(files, plan, common, version, progress, zip, summary);
                 Progress.check();progress.step(99,"写入批量清单");
                 Exporter.entry(zip,"批量清单.csv",w->{
                     Exporter.repeatRow(w,new String[]{"编号","图像","状态","帧","标定来源","像素宽度 (µm)","单位",
@@ -89,6 +70,92 @@ public final class BatchRun {
             progress.step(100,"完成写入");
         });
         return summary;
+    }
+
+    private static void process(List<File> files, RoiPlan plan, boolean common, String version, Progress progress,
+                                ZipOutputStream zip, Summary summary) throws IOException {
+        Set<File> seen = new HashSet<>();
+        for (int i=0; i<files.size(); i++) {
+            File f = files.get(i);
+            final int index = i;
+            String id = String.format(Locale.ROOT, "%03d", i+1);
+            String name = f.getName();
+            Progress nested = (pct, msg) -> progress.step((int)(98.0*(index + Math.max(0,pct)/100.)/files.size()),
+                    (index+1)+" / "+files.size()+"   "+name+"   ·   "+msg);
+            nested.step(0, "检查文件");
+            Progress.check();
+            String[] row = {id,name,"","","","","","","","","","","",""};
+            try {
+                processFile(f, seen, plan, common, version, nested, zip, row);
+                row[2] = zip == null ? "就绪" : "完成";
+                summary.ok++;
+            } catch (CancellationException cancelled) {
+                throw cancelled;
+            } catch (Skip skip) {
+                row[2] = "跳过";
+                row[10] = skip.getMessage();
+                summary.skipped++;
+            } catch (RuntimeException failed) {
+                Progress.check();
+                row[2] = "失败";
+                row[10] = failed instanceof IllegalArgumentException && failed.getMessage() != null
+                        ? failed.getMessage() : "读取或计算失败";
+                summary.failed++;
+            }
+            summary.rows.add(row);
+        }
+        Progress.check();
+    }
+
+    private static void processFile(File f, Set<File> seen, RoiPlan plan, boolean common, String version,
+                                    Progress nested, ZipOutputStream zip, String[] row) throws Skip, IOException {
+        String name = row[1];
+        check(f.isFile()&&f.canRead(),"文件不可读");
+        try { check(seen.add(f.getCanonicalFile()),"重复文件"); }
+        catch(IOException e){throw new Skip("无法解析文件路径");}
+        check(supports(f),"不支持的格式");
+        check(f.length()>0,"空文件");
+        long stamp=f.lastModified(),bytes=f.length();
+        if(zip!=null)try{row[11]=ProjectIO.sha256(f,()->{Progress.check();return false;});}
+        catch(IOException ex){Progress.check();throw new Skip("无法校验图像");}
+        Progress.check();
+        ij.io.Opener reader=new ij.io.Opener();reader.setSilentMode(true);
+        ij.ImagePlus raw=reader.openImage(f.getAbsolutePath());
+        Progress.check();
+        if(raw==null)throw new IllegalArgumentException("图像解码失败");
+        check(f.length()==bytes && f.lastModified()==stamp,"读取期间文件已变化");
+        check(raw.getWidth()==plan.width && raw.getHeight()==plan.height,"尺寸 "+raw.getWidth()+" × "+raw.getHeight()+"，方案要求 "+plan.width+" × "+plan.height);
+        check(raw.getBitDepth()==plan.depth,"原始位深与方案不符");
+        check(raw.getNChannels()==plan.channels && LoadedImage.kindOf(raw)==plan.kind,"颜色或通道数与方案不符");
+        check(raw.getNSlices()==plan.slices && raw.getNFrames()==plan.times,"Z / T 帧结构与方案不符");
+        LoadedImage img=new LoadedImage(raw,f,plan.autoColor?-1:plan.color,plan.mask);
+        check(img.colorMode==plan.color,"自动颜色处理与方案不符");
+        check(plan.frame==0 ? img.frames()==plan.frames : img.frames()>=plan.frame,"帧数不符");
+
+        double calibration=img.calibratedPixelSizeMm();
+        check(calibration<=resstudio.core.PixelPitch.MAX_UM/1000,"文件标定超出范围，请核对长度单位");
+        double nativePitch=img.pixelSizeFromDensityTag()?0:calibration;
+        double pitch=common?plan.pitch:nativePitch;
+        double aspect=common?plan.aspect:nativePitch>0?img.pixelAspect():1;
+        if(common && nativePitch>0)check(Math.abs(nativePitch/plan.pitch-1)<.001 &&
+                Math.abs(img.pixelAspect()-plan.aspect)<.002,"文件标定与统一标定冲突");
+        check(pitch>0 || plan.pitch==0,"缺少可靠标定。请核对放大倍率，再选择统一标定");
+        String source=common?"批量方案（已确认）":pitch>0?"文件标定":"未标定";
+        String frame=plan.frame==0?img.frames()+" 帧平均":"第 "+plan.frame+" 帧";
+        row[3]=frame; row[4]=source;row[5]=n(pitch*1000);
+        row[6]=pitch>0?"lp/mm":"cycles/pixel";
+        if (zip == null) {
+            row[10] = source + (pitch>0 ? " · "+Provenance.um(pitch)+" µm" : " · cycles/pixel")
+                    + " · " + frame;
+            return;
+        }
+        Progress.check();
+        img.setAverage(plan.frame==0);
+        img.setFrame(Math.max(1,plan.frame));
+        Provenance prov = new Provenance(version,name,frame,img.colorNote,img.valueNote,pitch,aspect,source,false,img.colorAssumption());
+        String prefix = "数据/"+row[0]+"_"+Naming.safeStem(Naming.stem(name));
+        if (plan.card) card(img,plan,prov,prefix,row,zip,nested);
+        else edge(img,plan,prov,prefix,row,zip,nested);
     }
 
     private static void edge(LoadedImage img,RoiPlan plan,Provenance prov,String prefix,String[] row,ZipOutputStream zip,Progress progress) throws IOException,Skip {

@@ -9,6 +9,9 @@
 *.rsproj text eol=lf
 *.csv text eol=lf
 *.md text eol=lf
+*.html text eol=lf
+*.pdf binary
+*.sha256 text eol=lf
 *.txt text eol=lf
 *.yml text eol=lf
 *.cff text eol=lf
