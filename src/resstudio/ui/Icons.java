@@ -44,6 +44,10 @@ public final class Icons {
             Path2D p = new Path2D.Double();
             p.moveTo(2, 12); p.lineTo(6, 8.5); p.lineTo(8.5, 10.5); p.lineTo(11, 7.5); p.lineTo(14, 11);
             g.draw(p);
+        } else if ("tag".equals(n)) {
+            Path2D p = new Path2D.Double();
+            p.moveTo(2, 2); p.lineTo(8, 2); p.lineTo(14.5, 8.5); p.lineTo(8.5, 14.5); p.lineTo(2, 8);
+            p.closePath(); g.draw(p); g.fill(new Ellipse2D.Double(4.2, 4.2, 2.2, 2.2));
         } else if ("plus".equals(n)) {
             g.draw(new Line2D.Double(8, 3, 8, 13)); g.draw(new Line2D.Double(3, 8, 13, 8));
         } else if ("export".equals(n)) {

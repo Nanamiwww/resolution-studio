@@ -9,6 +9,10 @@ import ij.gui.PolygonRoi;
 import ij.gui.Roi;
 import resstudio.core.ImageSource;
 import resstudio.core.Measurement;
+import resstudio.core.Naming;
+import resstudio.io.ExportFiles;
+import resstudio.io.ProjectIO;
+import resstudio.io.CardRecord;
 import resstudio.core.Straightener;
 import resstudio.core.ViewTransform;
 import resstudio.io.ImageOpener;
@@ -33,10 +37,13 @@ import java.util.prefs.Preferences;
 public class MainFrame extends JFrame {
 
     public static final String APP = "Resolution Studio";
-    public static final String VERSION = "1.6.0";
+    public static final String VERSION = "1.7.0";
 
     final boolean pluginMode;
     final Preferences prefs = Preferences.userRoot().node("resstudio");
+    Naming naming = Naming.DEFAULT;
+    private JButton nameButton;
+    private JLabel analysisInfo;
     final ImageViewer viewer = new ImageViewer();
     LoadedImage img;
     final SpinnerNumberModel pixelModel;
@@ -170,11 +177,16 @@ public class MainFrame extends JFrame {
         installDragAndDrop(root);
         installShortcuts(root);
 
-        setSize(1440, 900);
-        setMinimumSize(new Dimension(1080, 680));
+        GraphicsConfiguration screen=getGraphicsConfiguration();
+        Rectangle desktop=screen.getBounds();
+        Insets taskbar=Toolkit.getDefaultToolkit().getScreenInsets(screen);
+        int availableW=desktop.width-taskbar.left-taskbar.right;
+        int availableH=desktop.height-taskbar.top-taskbar.bottom;
+        setMinimumSize(new Dimension(Math.min(900,availableW),Math.min(580,availableH)));
+        setSize(Math.min(1440,availableW),Math.min(900,availableH));
         setLocationRelativeTo(null);
         setMode("lp".equals(prefs.get("mode", "edge")) ? lp : edge);
-        setStatus("打开一张刃边或线对卡图像开始分析，也可以把文件直接拖进窗口。");
+        setStatus("就绪    |    Ctrl+O 打开    ·    F1 帮助");
     }
 
     // ------------------------------------------------------------------ shared helpers for the modes
@@ -273,8 +285,9 @@ public class MainFrame extends JFrame {
         updatePixelState();
         edge.pixelSizeChanged();
         lp.pixelSizeChanged();
-        setStatus(String.format(Locale.US, batch ? "已确认像素尺寸 %s µm；本次运行中之后打开的无标定图像都用这个值（改动像素尺寸后恢复逐张确认）"
-                : "已确认沿用像素尺寸 %s µm", fmtUm(pixelMm())));
+        String message = "已确认像素尺寸 " + fmtUm(pixelMm()) + " µm";
+        if (batch) setStatus(message + " · 本次运行沿用于无标定图像", message + "。仅用于后续无标定图像，修改像素尺寸后恢复逐张确认。");
+        else setStatus(message);
     }
 
     /** the value comes from another image (or the last session, or a dpi tag) and has not been confirmed for this one */
@@ -310,11 +323,10 @@ public class MainFrame extends JFrame {
     String pixelWarning() {
         if (!pixelUnconfirmed()) return null;
         if (pixelSource == PX_DPI)
-            return "像素尺寸 " + pixelValueText() + " 是由文件里的分辨率标签（" + dpiText() + "）换算来的；这类标签通常是打印或屏幕分辨率，不一定是探测器的像素间距。"
-                    + "确认无误请点像素尺寸旁的对勾（确认）按钮，否则请改成正确的值";
-        return "像素尺寸 " + pixelValueText() + (nonSquare() ? "（非方形像素）" : "") + " 沿用自"
-                + (inheritedFrom != null ? "上一张图像「" + inheritedFrom + "」" : "上次使用的设置")
-                + "，本图文件里没有像素尺寸信息，还没有确认。换了探测器或放大倍数时 lp/mm 会整体按错误比例换算；确认无误请点像素尺寸旁的对勾（确认）按钮，否则请改成正确的值";
+            return "像素尺寸 " + pixelValueText() + " 来自分辨率标签（" + dpiText() + "），未确认。请核对探测器间距。";
+        return "像素尺寸 " + pixelValueText() + " 沿用自"
+                + (inheritedFrom != null ? "上一张图像「" + inheritedFrom + "」" : "上次设置")
+                + "，未确认。请核对间距与倍率，再点对勾（确认）按钮或修正数值。";
     }
 
     static String fmtUm(double mm) { return new java.text.DecimalFormat("0.###", java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(mm * 1000); }
@@ -325,7 +337,7 @@ public class MainFrame extends JFrame {
         String tip = "<html>探测器（或成像系统）的像素间距。填 0 时频率以 cycles/pixel 表示。不知道时可以点右边的尺子，按已知长度标定。"
                 + "<br>当前来源：" + pixelSourceLabel()
                 + (nonSquare() ? String.format(Locale.US, "<br>非方形像素：这里填的是像素宽度，高度 = 宽度 × %.4g（来自文件）。刃边、线对按测量方向换算", pixelAspect) : "")
-                + (warn ? "<br><b>本图文件里没有像素尺寸信息，这个值沿用自上一张图像，请确认或改正</b>" : "") + "</html>";
+                + (warn ? "<br><b>来源待确认，请核对像素间距和放大倍率。</b>" : "") + "</html>";
         for (JSpinner s : pixelSpinners) PendingInput.setBase(s, warn ? "warning" : null, tip);   // a typed number adds its own line
         for (JComponent c : pixelConfirms) c.setVisible(warn);
     }
@@ -348,7 +360,7 @@ public class MainFrame extends JFrame {
     boolean calibrating() { return calib != null; }
 
     void startCalibration() {
-        if (img == null) { setStatus("先打开一张图像，再按已知长度标定像素尺寸"); return; }
+        if (img == null) { setStatus("请先打开图像"); return; }
         if (calib != null) { calib.toFront(); return; }
         CalibrationTool c = new CalibrationTool(this);   // first, so a failure leaves the mode untouched
         active.deactivate();
@@ -358,7 +370,7 @@ public class MainFrame extends JFrame {
         viewer.setLine(null);
         calib = c;
         viewerHint.setText("标定像素尺寸：沿已知长度画一条线 · 拖动端点微调 · 滚轮放大 · Shift 保持水平 / 垂直 · Esc 清除");
-        setStatus("标定像素尺寸：在图像上沿一段实际长度已知的距离画线，再在对话框里填入实际长度");
+        setStatus("沿已知距离画线，输入实际长度（mm）");
         calib.show();
         viewer.repaint();
     }
@@ -383,8 +395,12 @@ public class MainFrame extends JFrame {
     }
 
     void setStatus(String s) {
+        setStatus(s, s);
+    }
+
+    private void setStatus(String s, String full) {
         status.setText(s);
-        status.setToolTipText(s == null || s.trim().isEmpty() ? null : "<html><div style='width:520px'>" + s.replace("<", "&lt;") + "</div></html>");   // the whole text when the line is cut off
+        status.setToolTipText(full == null || full.trim().isEmpty() ? null : "<html><div style='width:440px'>" + esc(full) + "</div></html>");
     }
     String statusForTest() { return status.getText(); }
     JComboBox<String> colorBoxForTest() { return colorBox; }
@@ -402,22 +418,57 @@ public class MainFrame extends JFrame {
         return String.format(Locale.US, "%.4g", v);
     }
 
-    static String shortName(String s) {
-        if (s == null) return "";
-        int dot = s.lastIndexOf('.');
-        if (dot > 0) s = s.substring(0, dot);
-        return s.length() > 18 ? s.substring(0, 17) + "…" : s;
+    String baseName() {
+        String s = naming.project.isEmpty() ? Naming.stem(imageName()) : naming.project;
+        return Naming.safeStem(s);
     }
 
-    String baseName() { return img == null ? "result" : shortName(img.name).replace("…", ""); }
+    Naming.Context context(Naming n, boolean card, long time) {
+        return new Naming.Context(n.labels(card), imageName(), img == null ? -1 : img.isAverage() ? 0 : img.getFrame(),
+                card ? lp.profileDirection() : Naming.Context.direction(edge.currentResult()), time);
+    }
+
+    String exportName(boolean card, String type, String extension) {
+        return context(naming, card, System.currentTimeMillis()).file(naming.filePattern, type, extension);
+    }
+
+    // Multi-source exports must not inherit a single image's sample, frame or region.
+    String collectionName(String type, String extension) {
+        String project = edge.commonProject();
+        return Naming.safeStem((project.isEmpty() ? "" : project + "_") + type) + extension;
+    }
+
+    void showNaming() {
+        if (img == null) { setStatus("请先打开图像"); return; }
+        if (commitPendingEdits("命名")) new NamingDialog(this).setVisible(true);
+    }
+
+    void setNaming(Naming n) {
+        naming = n;
+        refreshIdentity();
+        updateTitle();
+        setStatus("命名设置已更新");
+    }
+
+    private void refreshIdentity() {
+        nameButton.setEnabled(img != null);
+        String text = naming.labels(active == lp).describe();
+        analysisInfo.setText(text);
+        analysisInfo.setToolTipText("<html>" + esc(text) + "</html>");
+        analysisInfo.setVisible(!text.isEmpty());
+        if (img != null) {
+            imageInfo.setText(img.describe());
+            imageInfo.setToolTipText("<html>" + esc(img.describe()) + "</html>");
+        }
+    }
 
     File chooseSave(String title, String defName, String ext) {
         JFileChooser fc = new JFileChooser(prefs.get("lastSaveDir", prefs.get("lastDir", System.getProperty("user.home"))));
         fc.setDialogTitle(title);
-        fc.setSelectedFile(new File(fc.getCurrentDirectory(), defName));
+        fc.setSelectedFile(ExportFiles.available(fc.getCurrentDirectory(), defName, ext));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return null;
         File f = fc.getSelectedFile();
-        if (!f.getName().toLowerCase().endsWith(ext)) f = new File(f.getParentFile(), f.getName() + ext);
+        if (!f.getName().toLowerCase(Locale.ROOT).endsWith(ext)) f = new File(f.getParentFile(), f.getName() + ext);
         if (f.exists()) {
             int a = JOptionPane.showConfirmDialog(this, f.getName() + " 已存在，要覆盖吗？", "文件已存在", JOptionPane.YES_NO_OPTION);
             if (a != JOptionPane.YES_OPTION) return null;
@@ -445,6 +496,24 @@ public class MainFrame extends JFrame {
         p.add(l);
         p.setAlignmentX(0);
         return p;
+    }
+
+    static JComponent details(String title, String text) {
+        JButton button = new JButton(title + "…");
+        button.setAlignmentX(0);
+        button.addActionListener(e -> showDetails(button, title, text));
+        return button;
+    }
+
+    private static void showDetails(Component parent, String title, String text) {
+        JTextArea area = new JTextArea(text, Math.min(15, 4 + text.length() / 34), 38);
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setFont(Theme.font(Font.PLAIN, 14));
+        area.setBorder(new EmptyBorder(12,12,12,12));
+        area.setCaretPosition(0);
+        JOptionPane.showMessageDialog(parent, new JScrollPane(area), title, JOptionPane.PLAIN_MESSAGE);
     }
 
     /** a neutral (blue) note for information that is not a warning */
@@ -553,7 +622,7 @@ public class MainFrame extends JFrame {
         open.setToolTipText("打开图像或项目（Ctrl+O），也可以把文件直接拖进窗口");
         open.addActionListener(e -> chooseFile());
         final Widgets.FlatButton proj = new Widgets.FlatButton("项目", "project", Widgets.FlatButton.SECONDARY, true, 32);
-        proj.setToolTipText("把整个分析（图像、像素尺寸、选区、参数、手动修改、对比记录）保存为项目文件，以后打开即可恢复");
+        proj.setToolTipText("保存、恢复项目及管理记录");
         proj.addActionListener(e -> projectMenu().show(proj, 0, proj.getHeight() + 4));
         final Widgets.FlatButton ijBtn = new Widgets.FlatButton("ImageJ", "imagej", Widgets.FlatButton.SECONDARY, true, 32);
         ijBtn.setToolTipText("与经典 ImageJ 互通：预处理后再导入分析");
@@ -564,9 +633,16 @@ public class MainFrame extends JFrame {
             if (!commitPendingEdits("导出")) return;    // the menu then offers what the applied numbers give
             JPopupMenu m = new JPopupMenu();
             active.fillExportMenu(m);
+            m.addSeparator();
+            JMenuItem report=new JMenuItem("实验报告（HTML）…");
+            report.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_P,menuMask()|InputEvent.SHIFT_DOWN_MASK));
+            report.addActionListener(a->LabExports.report(this));m.add(report);
+            JMenuItem share=new JMenuItem("分享项目副本（ZIP）…");
+            share.setEnabled(img!=null||recordCount()>0);
+            share.addActionListener(a->shareProject());m.add(share);
             m.show(exp, 0, exp.getHeight() + 4);
         });
-        Widgets.FlatButton help = Widgets.toolButton("help", "使用说明", 32);
+        Widgets.FlatButton help = Widgets.toolButton("help", "使用说明（F1）", 32);
         help.addActionListener(e -> showHelp());
         themeBtn = Widgets.toolButton(Theme.dark ? "sun" : "moon", "切换深色 / 浅色主题", 32);
         themeBtn.addActionListener(e -> toggleTheme());
@@ -616,11 +692,12 @@ public class MainFrame extends JFrame {
             Insets in = p.getInsets();
             int h = p.getHeight() - in.top - in.bottom;
             Dimension l = left.getPreferredSize(), c = center.getPreferredSize(), r = right.getPreferredSize();
-            left.setBounds(in.left, in.top + (h - l.height) / 2, l.width, l.height);
             int rx = p.getWidth() - in.right - r.width;
+            int brandWidth=rx-in.left-c.width-32>=l.width ? l.width : 31;
+            left.setBounds(in.left, in.top + (h - l.height) / 2, brandWidth, l.height);
             right.setBounds(rx, in.top + (h - r.height) / 2, r.width, r.height);
             int cx = (p.getWidth() - c.width) / 2;
-            cx = Math.max(in.left + l.width + 24, Math.min(cx, rx - 24 - c.width));
+            cx = Math.max(in.left + brandWidth + 12, Math.min(cx, rx - 12 - c.width));
             center.setBounds(cx, in.top + (h - c.height) / 2, c.width, c.height);
         }
     }
@@ -628,13 +705,22 @@ public class MainFrame extends JFrame {
     private JComponent buildCenter() {
         Widgets.Card imageCard = new Widgets.Card(new BorderLayout(0, 10));
         imageCard.setBorder(new EmptyBorder(12, 14, 14, 14));
-        JPanel ih = new JPanel(new BorderLayout());
+        JPanel ih = new JPanel(new BorderLayout(8, 0));
         ih.setOpaque(false);
-        JPanel il = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel il = new JPanel(new BorderLayout(8, 0));
         il.setOpaque(false);
-        il.add(Widgets.title("图像"));
+        il.add(Widgets.title("图像"), BorderLayout.WEST);
         imageInfo = Widgets.muted("未打开图像");
+        imageInfo.putClientProperty("html.disable", true);
         il.add(imageInfo);
+        analysisInfo = new JLabel();
+        analysisInfo.putClientProperty("html.disable", true);
+        analysisInfo.setFont(Theme.font(Font.BOLD, 12));
+        analysisInfo.setVisible(false);
+        il.add(analysisInfo, BorderLayout.SOUTH);
+        JPanel options = new JPanel();
+        options.setOpaque(false);
+        options.setLayout(new BoxLayout(options, BoxLayout.X_AXIS));
         frameRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         frameRow.setOpaque(false);
         frameMode = new JComboBox<String>(new String[]{"单帧", "全部帧平均"});
@@ -649,7 +735,7 @@ public class MainFrame extends JFrame {
         frameRow.add(Box.createHorizontalStrut(8));
         frameRow.add(frameMode); frameRow.add(frameSlider); frameRow.add(frameLabel);
         frameRow.setVisible(false);
-        il.add(frameRow);
+        options.add(frameRow);
         // colour input: how it becomes the gray values that are analysed (only shown when there is a choice)
         colorRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         colorRow.setOpaque(false);
@@ -667,8 +753,10 @@ public class MainFrame extends JFrame {
         colorRow.add(Widgets.muted("颜色"));
         colorRow.add(colorBox);
         colorRow.setVisible(false);
-        il.add(colorRow);
-        ih.add(il, BorderLayout.WEST);
+        options.add(colorRow);
+        options.add(Box.createHorizontalGlue());
+        ih.add(options, BorderLayout.SOUTH);
+        ih.add(il, BorderLayout.CENTER);
         JPanel tools = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
         tools.setOpaque(false);
         JButton fit = Widgets.toolButton("fit", "适应窗口（双击图像空白处）");
@@ -681,6 +769,11 @@ public class MainFrame extends JFrame {
         ac.addActionListener(e -> { if (img != null) { img.autoContrast(null); refreshDisplay(false); } });
         JButton rc = Widgets.toolButton("roicontrast", "按选区自动对比度");
         rc.addActionListener(e -> { if (img != null) { img.autoContrast(contrastRegion()); refreshDisplay(false); } });
+        nameButton = new JButton("命名", Icons.get("tag"));
+        nameButton.setToolTipText("设置项目、样品、条件、区域及命名模板（F2）");
+        nameButton.setEnabled(false);
+        nameButton.addActionListener(e -> showNaming());
+        tools.add(nameButton); tools.add(Box.createHorizontalStrut(6));
         tools.add(fit); tools.add(one); tools.add(straightenBtn); tools.add(ac); tools.add(rc);
         updateStraightenButton();
         ih.add(tools, BorderLayout.EAST);
@@ -766,6 +859,7 @@ public class MainFrame extends JFrame {
         ViewTransform before = img == null ? null : view();
         if (active != null) active.deactivate();
         active = m;
+        refreshIdentity();
         prefs.put("mode", m == lp ? "lp" : "edge");
         modeEdgeBtn.setSelected(m == edge);
         modeLpBtn.setSelected(m == lp);
@@ -875,7 +969,8 @@ public class MainFrame extends JFrame {
         refreshDisplay(true);
         viewer.setRoi(null);
         viewer.setLine(null);
-        imageInfo.setText(li.describe());
+        if (!restoring) { naming = NamingDialog.defaults(prefs); lastProjectReport = null; }
+        refreshIdentity();
         updateColorBox();
         String extra = "";
         double cal = li.calibratedPixelSizeMm();
@@ -934,11 +1029,11 @@ public class MainFrame extends JFrame {
         String colour = li.colorNote == null ? "" : "（" + li.colorNote + "）";
         String warn = !li.wasColor ? "" : li.grayInColor ? "。注意：导出的 8 位图像常经过窗宽窗位或伽马处理，结果仅供参考"
                 : "。注意：彩色 / JPEG 图像通常经过伽马校正，伪彩色图像转成灰度后数值不是线性的，结果仅供参考";
-        setStatus("已打开 " + li.name + colour + extra + pixelNote + "。" + (turned != null ? turned + "。" : "")
-                + (active == lp ? (viewer.getTool() == ImageViewer.TOOL_RECT ? "框选要分析的线对区域" : "沿线对方向画一条线，横穿要分析的线对组")
-                                : "拖动鼠标框选刃边区域") + warn
-                + (li.valueNote != null ? "。" + li.valueNote : "")
-                + (pixelModel.getNumber().doubleValue() <= 0 ? "。不知道像素尺寸时，可点「像素尺寸」旁的尺子按钮按已知长度标定" : ""));
+        String action = pixelUnconfirmed() ? (pixelSource == PX_DPI ? "分辨率标签 " + dpiText() : "沿用像素尺寸")
+                + " · " + pixelValueText() + " 未确认" : pixelMm() > 0 ? pixelValueText() : "未标定 · cycles/pixel";
+        setStatus(action + (li.wasColor ? " · 请核对灰度线性" : "") + "    |    " + li.name,
+                "已打开 " + li.name + colour + extra + pixelNote + (turned != null ? "。" + turned : "")
+                        + warn + (li.valueNote != null ? "。" + li.valueNote : ""));
         if (!restoring) draftBaseline = draftSnapshot();
         viewer.requestFocusInWindow();
     }
@@ -979,7 +1074,7 @@ public class MainFrame extends JFrame {
         if (img == null || mode == img.colorMode && !(manual && img.colorModeAuto)) return;
         endCalibration(false);
         img = img.withColorMode(mode);
-        imageInfo.setText(img.describe());
+        refreshIdentity();
         updateColorBox();
         refreshDisplay(false);
         edge.frameChanged();
@@ -989,6 +1084,10 @@ public class MainFrame extends JFrame {
 
     // ------------------------------------------------------------------ projects
 
+    void showBatch() {
+        if(commitPendingEdits("批量分析"))new BatchDialog(this).setVisible(true);
+    }
+
     private JPopupMenu projectMenu() {
         JPopupMenu m = new JPopupMenu();
         JMenuItem save = new JMenuItem(projectFile != null ? "保存项目（" + projectFile.getName() + "）" : "保存项目…");
@@ -996,7 +1095,7 @@ public class MainFrame extends JFrame {
         save.addActionListener(e -> saveProject(false));
         JMenuItem saveAs = new JMenuItem("项目另存为…");
         saveAs.addActionListener(e -> saveProject(true));
-        boolean any = img != null || edge.savedCount() > 0;
+        boolean any = img != null || recordCount() > 0;
         save.setEnabled(any);
         saveAs.setEnabled(any && projectFile != null);
         JMenuItem open = new JMenuItem("打开项目…");
@@ -1006,8 +1105,31 @@ public class MainFrame extends JFrame {
         if (projectFile != null) m.add(saveAs);
         m.add(open);
         m.addSeparator();
-        JMenuItem about = new JMenuItem("<html><span style='color:" + Theme.hex(Theme.muted()) + "'>项目保存图像的位置和校验值、像素尺寸及来源、选区、参数、<br>"
-                + "手动修改和对比记录；图像本身不复制，请和项目放在一起保管</span></html>");
+        JMenuItem namingItem = new JMenuItem("命名设置…", Icons.get("tag"));
+        namingItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0));
+        namingItem.setEnabled(img != null);
+        namingItem.addActionListener(e -> showNaming());
+        m.add(namingItem);
+        JMenuItem records = new JMenuItem("刃边对比记录…");
+        records.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_R, menuMask() | InputEvent.SHIFT_DOWN_MASK));
+        records.setEnabled(edge.savedCount() > 0);
+        records.addActionListener(e -> edge.manage(null));
+        m.add(records);
+        JMenuItem cards=new JMenuItem("线对测量历史…");
+        cards.setEnabled(!lp.history().isEmpty());
+        cards.addActionListener(e -> lp.manageHistory());
+        m.add(cards);
+        JMenuItem batch = new JMenuItem("批量分析…",Icons.get("rect"));
+        batch.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_B,menuMask()|InputEvent.SHIFT_DOWN_MASK));
+        batch.addActionListener(e->showBatch());
+        m.add(batch);
+        if (lastProjectReport != null) {
+            JMenuItem report = new JMenuItem("查看打开报告…");
+            report.addActionListener(e -> showDetails(this, "项目核对报告", lastProjectReport));
+            m.add(report);
+        }
+        m.addSeparator();
+        JMenuItem about = new JMenuItem("<html><span style='color:" + Theme.hex(Theme.muted()) + "'>移动项目时请同时保留原图和 ImageJ 快照。</span></html>");
         about.setEnabled(false);
         m.add(about);
         return m;
@@ -1018,8 +1140,9 @@ public class MainFrame extends JFrame {
     }
 
     private void updateTitle() {
-        boolean changed = !restoring && !saving && (projectChanged() || draftChanged());
-        String t = APP + (projectFile != null ? " · " + projectFile.getName() : "") + (changed ? "（未保存）" : "") + " · 空间分辨率分析";
+        boolean changed = !restoring && !saving && (projectChanged() || draftChanged() || (projectFile == null && recordsUnsaved()));
+        String t = APP + (naming.project.isEmpty() ? "" : " · " + naming.project)
+                + (projectFile != null ? " · " + projectFile.getName() : "") + (changed ? "（未保存）" : "") + " · 空间分辨率分析";
         if (!t.equals(getTitle())) setTitle(t);
     }
 
@@ -1034,7 +1157,19 @@ public class MainFrame extends JFrame {
 
     /** saves the analysis as a project: to the project it came from, or (asAnother / none yet) to a file the user picks */
     void saveProject(boolean asAnother) {
-        if (img == null && edge.savedCount() == 0) { setStatus("没有可保存的内容：先打开图像"); return; }
+        saveProject(asAnother,null);
+    }
+    private void shareProject(){
+        if(!commitPendingEdits("分享项目"))return;
+        if(projectFile!=null && !projectChanged() && !saving) {LabExports.share(this,projectFile);return;}
+        if(JOptionPane.showConfirmDialog(this,"先保存当前项目，再生成分享副本？","分享项目",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        saveProject(false,err->{
+            if(err==null && projectFile!=null && !projectChanged())LabExports.share(this,projectFile);
+            else setStatus("项目尚未完整保存，未生成分享包");
+        });
+    }
+    private void saveProject(boolean asAnother,java.util.function.Consumer<String> onSaved) {
+        if (img == null && recordCount() == 0) { setStatus("请先打开图像"); return; }
         if (!commitPendingEdits("保存项目")) return;      // what the fields show is what gets saved
         endCalibration(false);
         File f = projectFile;
@@ -1042,10 +1177,11 @@ public class MainFrame extends JFrame {
             String dir = img != null && img.file != null && img.file.getParent() != null ? img.file.getParent() : prefs.get("lastProjectDir", prefs.get("lastSaveDir", System.getProperty("user.home")));
             String keep = prefs.get("lastSaveDir", null);
             prefs.put("lastSaveDir", dir);       // projects default to the image's folder: the relative path stays short
-            f = chooseSave("保存项目", (projectFile != null ? shortName(projectFile.getName()).replace("…", "") : baseName()) + resstudio.io.ProjectIO.EXT, resstudio.io.ProjectIO.EXT);
+            f = chooseSave("保存项目", (projectFile != null && naming.project.isEmpty()
+                    ? Naming.safeStem(Naming.stem(projectFile.getName())) : baseName()) + ProjectIO.EXT, ProjectIO.EXT);
             if (f == null) { if (keep != null) prefs.put("lastSaveDir", keep); return; }
         }
-        writeProject(f, null);
+        writeProject(f, onSaved);
     }
 
     /** a project is being written: a second save waits for it (the latest request), closing the window too */
@@ -1071,7 +1207,7 @@ public class MainFrame extends JFrame {
         final java.util.Map<String, Object> root = captureProject();
         final String snapshot = contentSnapshot();   // the same moment: what this file will hold
         final String records = recordsDigest();
-        final List<Measurement> recs = edge.records();   // in the order of root's edge.saved
+        final List<Measurement> recs = edge.frozenRecords();   // same labels and order as root's edge.saved
         final LoadedImage li = img;
         final int gen = imageGen, rv = edge.recordsVersion;
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
@@ -1225,7 +1361,9 @@ public class MainFrame extends JFrame {
             else vw.put("lpAngle", !lpViewChecked ? null : lpView == null ? 0.0 : lpView.angleDeg);
             root.put("view", vw);
         }
+        root.put("naming", ProjectIO.naming(naming));
         root.put("edge", edge.captureState(light));
+        root.put("cardHistory", CardRecord.state(lp.history(), light));
         if (img != null) root.put("lp", lp.captureState(light));
         return root;
     }
@@ -1327,6 +1465,7 @@ public class MainFrame extends JFrame {
         boolean lpSelected = lpState.get("rect") != null || lpState.get("line") != null;
         if (!lpSelected) state.remove("view");
         if (!lpSelected && edgeState.get("roi") == null) state.remove("image");
+        state.remove("cardHistory");
         edgeState.remove("saved"); // records survive opening another image
         return resstudio.io.Json.write(state);
     }
@@ -1348,6 +1487,7 @@ public class MainFrame extends JFrame {
         try { was = resstudio.io.Json.obj(resstudio.io.Json.parse(savedSnapshot)); } catch (Exception ex) { return "分析设置"; }
         java.util.List<String> l = new java.util.ArrayList<String>();
         String[][] parts = {
+                {"naming", null, "命名设置"}, {"cardHistory", null, "线对历史"},
                 {"image", "frame average", "帧"}, {"image", "colorMode", "颜色处理"},
                 {"pixel", null, "像素尺寸"}, {"view", null, "线对卡画面方向"},
                 {"edge", "roi", "刃边选区"}, {"edge", "oversample hamming derivative rotate", "刃边参数"}, {"edge", "saved", "对比记录"},
@@ -1373,10 +1513,14 @@ public class MainFrame extends JFrame {
     /** the comparison records as last saved in or opened from a project (id, name, visibility, colour of each) */
     private String savedRecords = "[]";
 
-    private String recordsDigest() { return resstudio.io.Json.write(edge.captureState(true).get("saved")); }
+    private int recordCount() { return edge.savedCount()+lp.history().size(); }
+
+    private String recordsDigest() {
+        return resstudio.io.Json.write(java.util.Arrays.asList(edge.captureState(true).get("saved"),CardRecord.state(lp.history(),true)));
+    }
 
     /** comparison records not in any project file: added, deleted, renamed … since the last save or open */
-    boolean recordsUnsaved() { return edge.savedCount() > 0 && !savedRecords.equals(recordsDigest()); }
+    boolean recordsUnsaved() { return recordCount() > 0 && !savedRecords.equals(recordsDigest()); }
 
     /**
      * The analysis is about to be replaced, or the window closes. When that loses unsaved work, ask first: save,
@@ -1403,7 +1547,7 @@ public class MainFrame extends JFrame {
         String q = changed
                 ? "项目「" + projectFile.getName() + "」有未保存的改动（" + changeSummary() + "），" + action + "后会丢失。要先保存吗？"
                 : draft ? "当前分析有尚未保存的选区、标定或测量设置。" + action + "后会丢失，要先保存为项目吗？"
-                : "有 " + edge.savedCount() + " 条对比记录还没有保存到项目，" + action + "后会丢失。要先保存吗？";
+                : "有 " + recordCount() + " 条对比记录还没有保存到项目，" + action + "后会丢失。要先保存吗？";
         Object[] opts = {changed ? "保存" : "保存项目…", "不保存，直接" + action, "取消"};
         int a = JOptionPane.showOptionDialog(this, "<html><div style='width:400px'>" + esc(q) + "</div></html>",
                 action, JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, opts, opts[0]);
@@ -1582,7 +1726,7 @@ public class MainFrame extends JFrame {
     /** why the last {@link #commitPendingEdits} stopped: its message about text that cannot be applied; null otherwise */
     private String commitBlocked;
 
-    private static String esc(String s) { return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;"); }
+    static String esc(String s) { return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;"); }
 
     /**
      * puts a project's state in place, computes once, and reports whether the results match the saved ones. The window
@@ -1615,10 +1759,14 @@ public class MainFrame extends JFrame {
         java.util.Map<String, Object> em = resstudio.io.Json.obj(root, "edge"), lm = resstudio.io.Json.obj(root, "lp");
         List<String> notes = new java.util.ArrayList<String>();
         int badRecords, badEdits = 0;
+        List<CardRecord> cardRecords;
+        try { cardRecords=CardRecord.read(root); }
+        catch (java.io.IOException bad) { return bad.getMessage(); }
         discardPendingEdits();       // typed while the project was loading: it belonged to the analysis replaced now
         restoring = true;
         try {
             if (li != null) {
+                naming = ProjectIO.naming(root);
                 setImage(li, null, null, 1);
                 int cm = resstudio.io.Json.integer(im, "colorMode", -1);
                 // a manual choice stays manual, also when it is the one the program would take
@@ -1648,6 +1796,7 @@ public class MainFrame extends JFrame {
                 Mode want = "lp".equals(resstudio.io.Json.str(root, "mode")) ? lp : edge;
                 if (active != want) setMode(want);
             } else badRecords = edge.restoreRecords(em);   // only the records: the image now shown keeps its analysis
+            lp.setHistory(cardRecords);
         } finally {
             restoring = false;
         }
@@ -1680,14 +1829,18 @@ public class MainFrame extends JFrame {
         if (li != null && resstudio.io.Json.bool(em, "rotate", false)) notes.add("项目开启了实验性的旋转计算，已按项目恢复");
         StringBuilder s = new StringBuilder("已打开项目 ").append(pf.getName());
         if (li == null) s.append(resstudio.io.Json.str(im, "path") == null && im != null
-                ? "：项目里的图像来自 ImageJ、没有对应的文件，只恢复了 " : "：没有找到图像，只恢复了 ").append(edge.savedCount()).append(" 条对比记录");
+                ? "：项目里的图像来自 ImageJ、没有对应的文件，只恢复了 " : "：没有找到图像，只恢复了 ").append(recordCount()).append(" 条对比记录");
         else {
             s.append("（图像 ").append(imageFile.getName()).append(same == null ? "，项目里没有校验值，无法核对是不是保存时的文件"
                     : same ? "，与保存时相同" : "，与保存时不同").append("）");
             s.append(diff.isEmpty() ? "。重新计算的结果与保存时一致" : "。注意，重新计算的结果与保存时不同：" + diff);
         }
         for (String n : notes) s.append("。").append(n);
-        setStatus(s.toString());
+        String verdict = li == null ? "仅恢复对比记录" :
+                !diff.isEmpty() ? "重算结果不一致" : Boolean.FALSE.equals(same) ? "来源图像已变化" :
+                same == null ? "来源无法核对" : "来源核对通过";
+        setStatus(verdict + (notes.isEmpty() ? "" : " · " + notes.size() + " 条说明")
+                + "    |    " + pf.getName(), s.toString());
         lastProjectReport = s.toString();
         return null;
     }
@@ -1720,7 +1873,10 @@ public class MainFrame extends JFrame {
      * the window's close button: unsaved changes of the project, or comparison records never saved in one, would be
      * lost, so ask first (save, close without saving, or stay)
      */
-    void requestClose() { whenSaved("关闭", true, this::closeNow, null); }
+    void requestClose() {
+        if (edge.isPacking()) { setStatus("正在打包对比记录，请在导出完成后关闭"); return; }
+        whenSaved("关闭", true, this::closeNow, null);
+    }
 
     private void closeNow() {
         if (closeHook != null) { closeHook.run(); return; }
@@ -1734,6 +1890,7 @@ public class MainFrame extends JFrame {
     /** tests: forget the project and the comparison records, as at start (nothing unsaved) */
     void resetProjectForTest() {
         edge.savedForTest().clear();
+        lp.setHistory(java.util.Collections.emptyList());
         edge.recordsChanged = false;
         projectFile = null;
         savedSnapshot = null;
@@ -1769,7 +1926,7 @@ public class MainFrame extends JFrame {
         if (ij == null) ij = new ImageJ(ImageJ.EMBEDDED);
         ij.setVisible(true);
         ij.toFront();
-        setStatus("已打开经典 ImageJ。可以在那里做平场校正、滤波等预处理，再用「ImageJ → 导入当前图像」回到这里分析");
+        setStatus("已打开 ImageJ · 处理后可导入当前图像");
     }
 
     public void importFromImageJ() {
@@ -1934,7 +2091,7 @@ public class MainFrame extends JFrame {
         }
         applyLpView(ViewTransform.straightened(img.width(), img.height(), d.angleDeg));
         userViewChange(before);
-        setStatus(String.format(Locale.US, "已摆正：图像旋转 %.2f°（只转显示，测量仍用原始像素，不插值）", Math.abs(d.angleDeg)));
+        setStatus(String.format(Locale.US, "显示旋转 %.2f° · 测量使用原始像素", Math.abs(d.angleDeg)));
     }
 
     void straightenNowIfWanted() {
@@ -1986,6 +2143,7 @@ public class MainFrame extends JFrame {
         // the new look rebuilds the fields, which takes the focus out of them: Swing would apply a typed number then,
         // and drop text that is no number without a word. Done here instead, saying what could not be applied.
         String dropped = active == null ? null : settlePendingEdits(active);
+        if (guide!=null) guide.dispose();
         Theme.toggle();
         // only the shown mode's side panel is in the window: the other one gets the new look too (it kept the old one)
         for (Mode m : new Mode[]{edge, lp}) if (m != active) SwingUtilities.updateComponentTreeUI(m.side());
@@ -1997,80 +2155,11 @@ public class MainFrame extends JFrame {
         repaint();
     }
 
-    private void showHelp() {
-        String html = "<html><body style='width:560px; font-size:12.5pt; line-height:1.5'>"
-                + "<h2 style='margin:0 0 6px 0'>刃边 MTF</h2>"
-                + "<b>拍刃边</b>：常用 1 mm 厚钨板紧贴探测器或闪烁屏，让边缘相对像素列或行<b>倾斜约 2°～5°</b>（IEC 62220-1 推荐约 1.5°～3°）；曝光落在线性区、不饱和，可多帧平均。<br>"
-                + "<b>框选</b>：选区横跨刃边，两侧各留 10～20 像素平坦区，沿刃边方向越长越好。竖直刃边测水平方向 MTF，水平刃边测垂直方向 MTF，软件自动判断。<br>"
-                + "<b>算法</b>：逐行导数质心定位刃边并拟合直线 → 沿法线投影按 4 倍过采样得 ESF → 差分得 LSF → 加窗傅里叶变换并归一化（ISO 12233 / IEC 62220-1）。<br>"
-                + "<b>倾角与旋转</b>：过采样靠的正是刃边相对像素的真实倾斜，倾角要在拍摄时摆出来；事后旋转图像要插值，会把插值的模糊算进 MTF，所以默认不旋转。"
-                + "刃边几乎与像素行 / 列平行（选区内横移不到半个像素），或倾角正好落在 14°、18.4°、26.6°、33.7°、45° 这类“整齐”的斜率附近"
-                + "（各行只重复几种亚像素位置）又无法重拍时，可以在「测量参数」里开启实验性的<b>旋转计算</b>："
-                + "程序把选区旋转到约 4° 再计算，并按插值核的频率响应补偿。缺失的亚像素信息和混叠无法恢复，系统越锐利误差越大，"
-                + "接近奈奎斯特频率的部分尤其不准，结果只作粗略参考；开启时会先弹出提示。"
-                + "倾角大（10°～45°）但不在这类斜率上时不旋转：程序按到刃边的垂直距离投影，测得的就是刃边法线方向的 MTF，旋转改变不了这个方向。"
-                + "<h2 style='margin:12px 0 6px 0'>像素尺寸</h2>"
-                + "像素尺寸属于每一张图像：文件里有标定（TIFF、DICOM 等）就自动读取；文件里没有时暂时<b>沿用上一张图像的值</b>，"
-                + "输入框会标黄并在结果里提示“未确认”——没换探测器和放大倍数就点输入框旁的<b>对勾（确认）按钮</b>（也可以选本次运行中都用这个值），否则改成正确的值。"
-                + "文件里只有普通的分辨率标签（每英寸或每厘米多少像素，例如 300 dpi）时多半是打印 / 屏幕分辨率，同样标为未确认。"
-                + "像素尺寸的来源（文件、手动、标定、沿用）会写进导出文件；已加入对比的记录保留自己当时的像素尺寸。"
-                + "文件里像素宽、高不等（非方形像素）时，输入框里是宽度，刃边和线对按测量方向自动换算。<br>"
-                + "不知道像素尺寸时，点「像素尺寸」右边的<b>尺子</b>按钮，在图像上沿一段<b>实际长度已知</b>的距离画线（例如刃边板的宽度或全长），"
-                + "再填入实际长度（mm），程序就算出像素尺寸。勾选「端点自动对齐到明暗边界」时，两端会落在边缘的半灰度处，精度可达亚像素；线越长越准。"
-                + "被测物体不贴着探测器时有几何放大，得到的是物体所在平面的像素尺寸。"
-                + "<h2 style='margin:12px 0 6px 0'>线对卡</h2>"
-                + "<b>画线</b>：沿线对卡画一条线，横穿要分析的线对组，并尽量<b>与线条垂直</b>（按住 Shift 保持水平 / 垂直 / 45°）。"
-                + "线宽表示沿线条方向平均的像素数，线条越长可以设得越宽，噪声越小；也可以改用矩形，对整块区域取平均。<br>"
-                + "<b>自动摆正</b>：线对卡在图像里是斜的（例如故意斜放 45°，或摆歪了几度）时，程序打开图像就会检测倾斜角并把画面转正，"
-                + "这样直接画水平线、框矩形就与线条垂直；也可以点图像上方的「摆正」按钮切换。只旋转显示，剖面直接取原始像素沿条纹法线投影计算，"
-                + "<b>不插值</b>，对比度不会因此降低，倾斜时还能按 0.5 像素间隔采样。<br>"
-                + "<b>识别</b>：程序按噪声自动设门限找出峰和谷，按条纹间距把它们分成组，并由间距算出实测频率。"
-                + "在「标称值」里填入卡上各组的 lp/mm，程序会自动对齐，频率以标称值为准；像素尺寸未知时还能由线对卡反推。"
-                + "自动分组不理想时，可以在灰度剖面图上<b>拖动鼠标框出一组</b>，或在列表里删除。<br>"
-                + "<b>结果</b>：每组的峰值 / 谷值灰度均值、对比度 (Imax−Imin)/(Imax+Imin)、CTF（峰谷差相对参照组）和按 Coltman 公式换算的 MTF 估计。"
-                + "参照组默认取最低频的可信组，也可以点分组列表里的<b>小旗</b>按钮手动指定。"
-                + "沿卡的方向频率应当单调变化：不符合这个顺序的组标为“疑似混叠”或“疑似误识别”（例如条纹前背景里的噪声），不计入结果。<br>"
-                + "<b>极限分辨率</b>取 CTF（或对比度）降到阈值处的频率。真实值一定在最后一个达标的组和第一个不达标的组之间；"
-                + "两组频率相差不超过 1.3 倍时在两者之间线性插值，相差更多时 CTF 在间隔里明显不是直线、插值会偏高，只给<b>区间</b>（如 2.00～4.00）。"
-                + "所有测到的组都达标时只能给<b>下限</b>（≥）。填了标称值、最高的已测组之后剖面上能看到完整的、分辨不出的下一组（灰度居中的一段灰块）时，"
-                + "按该组 CTF≈0 插值给出<b>估计</b>（≈；组间隔大时同样只给区间）；看不到完整的下一组、下一组接近奈奎斯特或噪声太大时，只给下限。"
-                + "单一数值（插值或估计）按约 ±7% 理解：插值略偏高，估计常略偏低；要更准，请用组间更密的卡。"
-                + "这个数字来自高斯模糊、3 线组卡的模拟（条件见使用说明第八节），不是实测图像的误差保证。<br>"
-                + "<b>注意</b>：灰度值应来自线性数据（原始数据、做过暗场 / 平场校正）；接近奈奎斯特频率的组读数受采样相位影响，高于奈奎斯特频率会出现混叠。"
-                + "<h2 style='margin:12px 0 6px 0'>图像数值与导出</h2>"
-                + "有符号 16 位数据和带线性数值校准的文件（如 DICOM 的 Rescale 截距）按文件中的实际数值分析。"
-                + "彩色图像默认按亮度转成灰度；调色板图像、多通道图像可以在图像上方的「颜色」里改成按原始数值或只用某个通道。"
-                + "带反转灰度查找表的 8 位图像：TIFF、DICOM 等默认按文件里存的原始数值（ImageJ 的反转查找表、MONOCHROME1 的约定），GIF、PNG、BMP 默认按显示的灰度，也可在「颜色」里改。"
-                + "导出的 CSV、复制的摘要和图表 PNG 都带上软件版本、图像与帧、颜色和数值的处理方式、像素尺寸及来源、质量状态（直接测量、像素尺寸未确认、采样不足、区间 / 下限等）和全部警告；"
-                + "对比图里的每条曲线都单独写明这些信息。"
-                + "<h2 style='margin:12px 0 6px 0'>项目</h2>"
-                + "「项目 → 保存项目」（Ctrl+Shift+S）把整个分析保存为 .rsproj 文件：图像的位置与校验值、RAW 格式参数、帧、颜色处理、像素尺寸及来源、"
-                + "选区和剖面、测量参数、线对的手动分组和参照组，以及全部对比记录（含完整曲线）。打开项目（Ctrl+Shift+O，或直接拖进窗口）会重新打开图像、"
-                + "按保存时的参数重新计算，并核对结果是否与保存时一致；图像改过或找不到时会先提示。图像本身不复制进项目，请和项目放在一起保管。"
-                + "保存或打开项目后，改动（像素尺寸、选区、参数、手动修改、对比记录的增删改等）会在标题栏显示“（未保存）”，"
-                + "关闭窗口、打开另一张图像或另一个项目前会先问要不要保存；只切换模式或图表页不算改动。"
-                + "<h2 style='margin:12px 0 6px 0'>输入框</h2>"
-                + "改了数字、还没按回车时，数字显示为<b>蓝色</b>：按回车应用，Esc 撤销。保存项目、关闭、打开图像或项目、从 ImageJ 导入、"
-                + "导出、复制摘要、加入对比之前，会先像按了回车一样应用（快捷键、菜单和按钮都一样）。"
-                + "输入的不是有效数值或超出范围时框标<b>红</b>，这些操作会停下来，说明是哪个框、为什么，输入保留，改正后按回车，或按 Esc 撤销。"
-                + "全角数字（输入法的１２．５）和中文句号当小数点都可以；“1e5”“12abc”“Infinity”之类不算数值。"
-                + "线对卡的「标称值」列表也一样：改完按回车采用（离开输入框、保存、导出前也会自动采用），Esc 撤销；"
-                + "每一项都要是正数，有一项不能识别，整份列表就不采用（框标红，仍按正在使用的列表计算），不会只用能识别的那几项。"
-                + "<p style='margin-top:10px; color:" + Theme.hex(Theme.muted()) + "'>" + APP + " " + VERSION
-                + " · 基于 ImageJ " + ImageJ.VERSION + " · 界面库 FlatLaf</p>"
-                + "</body></html>";
-        JLabel l = new JLabel(html);
-        l.setBorder(new EmptyBorder(4, 4, 4, 8));
-        // taller than most screens (about 1400 px): it scrolls, so the end (projects, version) can be read (1.5.1 cut it off)
-        GraphicsConfiguration gc = getGraphicsConfiguration();
-        Insets si = Toolkit.getDefaultToolkit().getScreenInsets(gc);
-        int maxH = Math.max(300, gc.getBounds().height - si.top - si.bottom - 190);
-        Dimension pref = l.getPreferredSize();
-        JScrollPane sc = new JScrollPane(l, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        sc.setBorder(null);
-        sc.getVerticalScrollBar().setUnitIncrement(18);
-        if (pref.height > maxH) sc.setPreferredSize(new Dimension(pref.width + sc.getVerticalScrollBar().getPreferredSize().width + 4, maxH));
-        JOptionPane.showMessageDialog(this, sc, "使用说明 · " + APP + " " + VERSION, JOptionPane.PLAIN_MESSAGE, new ImageIcon(Icons.appIcon(48)));
+    private Guide guide;
+    void showHelp() {
+        if (guide==null || !guide.isDisplayable()) guide=new Guide(this);
+        guide.setVisible(true);
+        guide.toFront();
     }
 
     private void installDragAndDrop(JComponent root) {
@@ -2095,6 +2184,16 @@ public class MainFrame extends JFrame {
                 ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
         InputMap im = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap am = root.getActionMap();
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0), "help");
+        am.put("help", new AbstractAction() { public void actionPerformed(ActionEvent e) { showHelp(); } });
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_B, mod|InputEvent.SHIFT_DOWN_MASK), "batch");
+        am.put("batch", new AbstractAction() { public void actionPerformed(ActionEvent e) { showBatch(); } });
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_P, mod|InputEvent.SHIFT_DOWN_MASK), "report");
+        am.put("report",new AbstractAction(){public void actionPerformed(ActionEvent e){LabExports.report(MainFrame.this);}});
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), "naming");
+        am.put("naming", new AbstractAction() { public void actionPerformed(ActionEvent e) { showNaming(); } });
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_R, mod | InputEvent.SHIFT_DOWN_MASK), "records");
+        am.put("records", new AbstractAction() { public void actionPerformed(ActionEvent e) { edge.manage(null); } });
         im.put(KeyStroke.getKeyStroke(KeyEvent.VK_O, mod), "open");
         im.put(KeyStroke.getKeyStroke(KeyEvent.VK_S, mod), "save");
         im.put(KeyStroke.getKeyStroke(KeyEvent.VK_S, mod | InputEvent.SHIFT_DOWN_MASK), "saveProject");

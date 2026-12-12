@@ -21,6 +21,14 @@ Extract the [example projects](https://github.com/Nanamiwww/resolution-studio/ra
 
 The interface is in Chinese. **打开图像** opens an image, **项目** opens the project menu, **刃边 MTF** selects the edge method, **线对卡** selects line pairs and **导出** exports data or charts.
 
+## New in 1.7.0
+
+- **Compare measurements.** Press Ctrl+S to keep a measurement and review line-pair history across thresholds. Use F2 for sample labels and naming templates.
+- **Run a batch.** Press Ctrl+Shift+B to save or load an ROI plan for aligned images. Check the orientation, channels, frame and calibration first.
+- **Report and share.** Press Ctrl+Shift+P for an offline HTML report. Use **导出 → 分享项目副本** to package a project with relative paths and optional source images.
+
+Press F1 to search the illustrated guide. Save a separate copy of older projects. Earlier versions may discard line-pair history on save. [Changelog](CHANGELOG.md)
+
 ## Which line-pair group passes?
 
 Open **`CTF.rsproj`**. The ImageJ plugin screenshot shows a 35-pixel-wide profile across a simulated target with a 50 µm pitch. The reference group is 1.00 lp/mm and the passing criterion is CTF ≥ 10%.
@@ -67,7 +75,7 @@ In the application bundle, open `camera-edge.tif` and `camera-edge-blur.tif` und
 
 </details>
 
-The [1.6.0 builds](https://github.com/Nanamiwww/resolution-studio/actions/runs/47070017034) passed 427 algorithm checks, one standalone launch check and 35 plugin workflow checks on each of Windows and Ubuntu. These checks test software behavior. Measurement accuracy also depends on calibration, acquisition and ROI choice.
+The [Windows and Ubuntu builds](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) test the packaged JARs. Version 1.7.0 includes 481 regression checks, 44 standalone UI checks and 37 plugin workflow checks. These checks test software behavior. Measurement accuracy also depends on calibration, acquisition and ROI choice.
 
 ## FAQ
 

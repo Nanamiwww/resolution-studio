@@ -6,7 +6,27 @@ import java.awt.Rectangle;
 /** A saved measurement shown in the comparison list. */
 public class Measurement {
     public String name;
-    public String sample = "";
+    public String project = "", sample = "", condition = "", region = "";
+
+    public Naming.Labels labels() { return new Naming.Labels(project, sample, condition, region); }
+
+    public void setLabels(Naming.Labels labels) {
+        project = labels.project;
+        sample = labels.sample;
+        condition = labels.condition;
+        region = labels.region;
+    }
+
+    /** Freeze mutable presentation fields before background I/O. Measured arrays are never edited. */
+    public Measurement snapshot() {
+        Measurement copy = new Measurement(name, result, imageName, roi, settings, color, time);
+        copy.setLabels(labels());
+        copy.source = source;
+        copy.sourceFrame = sourceFrame;
+        copy.sourceColorMode = sourceColorMode;
+        copy.visible = visible;
+        return copy;
+    }
     public String sampleName() {
         if (!sample.isEmpty()) return sample;
         if (source != null && source.hasFile() && !source.imagejSnapshot) return source.pathToSave();

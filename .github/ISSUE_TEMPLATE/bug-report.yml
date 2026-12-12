@@ -5,7 +5,7 @@ body:
     id: version
     attributes:
       label: "软件版本 / Resolution Studio version"
-      placeholder: "1.6.0"
+      placeholder: "1.7.0"
     validations:
       required: true
   - type: dropdown

@@ -69,6 +69,7 @@ public class Profile {
         p.pos = new double[n];
         p.val = new double[n];
         for (int k = 0; k < n; k++) {
+            if ((k & 31) == 0) Progress.check();
             int i = end >= start ? first + k : last - k;
             double sum = 0, weight = 0;
             for (int j = j0; j < j1; j++) {
@@ -89,12 +90,14 @@ public class Profile {
         p.fromLine = false;
         p.rect = new Rectangle(r);
         double gx = 0, gy = 0;
-        for (int y = r.y; y < r.y + r.height - 1; y++)
+        for (int y = r.y; y < r.y + r.height - 1; y++) {
+            Progress.check();
             for (int x = r.x; x < r.x + r.width - 1; x++) {
                 double v = src.value(x, y);
                 gx += Math.abs(src.value(x + 1, y) - v);
                 gy += Math.abs(src.value(x, y + 1) - v);
             }
+        }
         // intensity changing along x means the bars run vertically, so the profile runs along x
         p.alongX = gx >= gy;
         int n = p.alongX ? r.width : r.height;
@@ -103,6 +106,7 @@ public class Profile {
         p.pos = new double[n];
         p.val = new double[n];
         for (int k = 0; k < n; k++) {
+            if ((k & 31) == 0) Progress.check();
             double sum = 0;
             for (int j = 0; j < m; j++)
                 sum += p.alongX ? src.value(r.x + k, r.y + j) : src.value(r.x + j, r.y + k);
@@ -136,7 +140,8 @@ public class Profile {
         Rectangle bb = vt.imageBounds(new java.awt.geom.Rectangle2D.Double(r.x, r.y, r.width, r.height));
         double ex = 0, ey = 0;
         int W = src.width(), H = src.height();
-        for (int y = Math.max(1, bb.y); y < Math.min(H - 1, bb.y + bb.height); y++)
+        for (int y = Math.max(1, bb.y); y < Math.min(H - 1, bb.y + bb.height); y++) {
+            Progress.check();
             for (int x = Math.max(1, bb.x); x < Math.min(W - 1, bb.x + bb.width); x++) {
                 Point2D.Double v = vt.toView(x + 0.5, y + 0.5);
                 if (!r.contains(v)) continue;
@@ -144,6 +149,7 @@ public class Profile {
                 ex += Math.abs(gx * ca + gy * sa);      // change along the view's x axis
                 ey += Math.abs(-gx * sa + gy * ca);     // change along the view's y axis
             }
+        }
         boolean alongX = ex >= ey;
         double vx0, vy0, vx1, vy1, width;
         if (alongX) { vx0 = r.x; vy0 = r.y + r.height / 2.0; vx1 = r.x + r.width; vy1 = vy0; width = r.height; }
@@ -181,6 +187,7 @@ public class Profile {
             double[] sum = new double[nb], ssum = new double[nb];
             int[] cnt = new int[nb];
             for (int j = ja; j <= jb; j++) {
+                if ((j & 31) == 0) Progress.check();
                 double cy = j + 0.5 - y0;
                 for (int i = ia; i <= ib; i++) {
                     double cx = i + 0.5 - x0;

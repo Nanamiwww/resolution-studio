@@ -677,8 +677,10 @@ public class LoadedImage implements PixelSource {
 
     public double[] measurementRegion(Rectangle r) {
         double[] values = new double[r.width * r.height];
-        for (int y = 0; y < r.height; y++)
+        for (int y = 0; y < r.height; y++) {
+            if ((y & 31) == 0) resstudio.core.Progress.check();
             for (int x = 0; x < r.width; x++) values[y * r.width + x] = value(r.x + x, r.y + y);
+        }
         return values;
     }
 

@@ -109,6 +109,8 @@ public final class LinePairAnalyzer {
         public boolean limitIsRange;
         public double detectFloor = Double.NaN;  // criterion value (CTF or contrast) below which a group cannot be found here
         public double highest = Double.NaN;      // highest frequency among the groups
+        /** Highest accepted group that meets the selected criterion. A resolved group may still fail it. */
+        public double highestPassing = Double.NaN;
         public Group reference;
         /** frequency rises along the profile (+1), falls (−1), or unknown (0, fewer than two usable groups) */
         public int cardDirection;
@@ -128,6 +130,7 @@ public final class LinePairAnalyzer {
 
         /** the criterion is Michelson contrast, not CTF (set by evaluate; only changes the wording) */
         public boolean byContrast;
+        private double evaluationThreshold;
 
         /** how many times higher the first failing group is than the last passing one (NaN without a range) */
         public double gapRatio() { return limitLow > 0 && limitHigh > 0 ? limitHigh / limitLow : Double.NaN; }
@@ -151,29 +154,26 @@ public final class LinePairAnalyzer {
             String nx = fmt(nextNominal) + " " + unit;
             String ratio = gapRatioText();
             String zero = byContrast ? "对比度≈0" : "CTF≈0";
-            String wide = "CTF 在频率较高处是下凸的曲线，间隔越宽直线插值偏差越大（" + SIM + "中 1.5 倍约 +11%，2 倍可达 +34%），所以只给区间、不给单一数值";
+            String bounds = fmt(limitLow) + "–" + fmt(limitHigh) + " " + unit;
+            String wide = "频率比 " + ratio + " 超过 " + DENSE_RATIO + "，仅报区间，不给单一数值。";
+            String uncertainty = byContrast || Math.abs(evaluationThreshold - .1) > 1e-9 ? "" :
+                    "在 CTF 10% 的" + SIM + "中，偏差约在 ±7% 以内，这不是实测图像的误差保证。";
             switch (limitType) {
                 case LIMIT_BETWEEN:
-                    if (limitIsRange)
-                        return "区间：已测的 " + fmt(limitLow) + " 组达标、" + fmt(limitHigh) + " " + unit + " 组不达标，真实极限在两者之间。两组频率相差 "
-                                + ratio + " 倍（超过 " + DENSE_RATIO + " 倍）：" + wide;
-                    return "相邻两组（" + fmt(limitLow) + "、" + fmt(limitHigh) + " " + unit + "，相差 " + ratio + " 倍）之间线性插值；"
-                            + "CTF 曲线下凸，直线插值略偏高（" + SIM + "中，相邻两组相差不超过 " + DENSE_RATIO + " 倍时偏差约在 ±7% 以内；"
-                            + "这不是实测图像的误差保证）";
-                case LIMIT_LOWER: return "下限：更高频的组未能识别";
-                case LIMIT_LOWER_NOT_COVERED: return "下限：剖面上没有看到完整的下一组（" + nx + "），可能没覆盖到、被截断，或不在这条剖面上";
-                case LIMIT_LOWER_ONE_GROUP: return "下限：可用的组少于两个（或各组频率相同），判断不出卡的方向，也就无法判断下一组是否在剖面内";
-                case LIMIT_LOWER_NOISE: return String.format(java.util.Locale.US, "下限：噪声较大（低于约 %.0f%% 的组识别不出，离判定标准太近），无法判断下一组是否达标", detectFloor * 100);
-                case LIMIT_LOWER_UNKNOWN: return "下限：更高频的组对比度无法计算（剖面含负的灰度值），不知道它们是否达标；改用 CTF 判定可以得到结果";
+                    if (limitIsRange) return "区间 " + bounds + "。" + wide;
+                    return "在 " + bounds + " 内按相邻组线性插值。" + uncertainty;
+                case LIMIT_LOWER: return "下限：未识别更高频组。";
+                case LIMIT_LOWER_NOT_COVERED: return "下限：剖面上没有看到完整的下一组（" + nx + "）。请核对剖面位置和长度。";
+                case LIMIT_LOWER_ONE_GROUP: return "下限：有效频率不足，无法确定线组排列方向和下一组的位置。";
+                case LIMIT_LOWER_NOISE: return String.format(java.util.Locale.US, "下限：识别门限约 %.1f%%，无法判断下一组是否达标。", detectFloor * 100);
+                case LIMIT_LOWER_UNKNOWN: return "下限：负灰度导致更高频组的对比度无法计算。请改用 CTF 判定。";
                 case LIMIT_ESTIMATE_NEXT:
-                    if (limitIsRange)
-                        return "区间：最后达标的 " + fmt(limitLow) + " 组之后，剖面上有完整的、分辨不出的 " + nx + " 组，真实极限在 " + fmt(limitLow) + "～" + nx
-                                + " 之间。两组频率相差 " + ratio + " 倍（超过 " + DENSE_RATIO + " 倍）：" + wide + "。前提：这段灰块就是 " + nx + " 组";
-                    return "估计：最后达标的 " + fmt(limitLow) + " 组之后，剖面上有完整的、分辨不出的 " + nx + " 组，真实极限在 " + fmt(limitLow) + "～" + nx
-                            + " 之间；按该组 " + zero + " 线性插值得 ≈" + fmt(limit) + "（两组相差 " + ratio + " 倍）。那一组可能还有一点没被识别出的调制，"
-                            + "所以估计值往往略偏低（" + SIM + "中偏差约在 ±7% 以内；这不是实测图像的误差保证）。前提：这段灰块就是 " + nx + " 组";
-                case LIMIT_LOWER_NYQUIST: return "下限：下一组（" + nx + "）接近奈奎斯特频率，采样会掩盖它的调制，识别不出不代表不达标";
-                case LIMIT_LOWER_MODULATED: return "下限：下一组（" + nx + "）所在的那一段里还有明显的峰谷（可能是没能分组的线对，或文字标记），不能当作分辨不出的组";
+                    String assumption = "假设灰度平坦段对应 " + nx + " 组，且响应随频率单调下降。";
+                    if (limitIsRange) return "区间 " + bounds + "。" + wide + assumption;
+                    return "估计区间 " + bounds + "。" + assumption + "按该组 " + zero
+                            + " 插值得 ≈" + fmt(limit) + " " + unit + "，残余调制可能使估计偏低。" + uncertainty;
+                case LIMIT_LOWER_NYQUIST: return "下限：下一组（" + nx + "）接近奈奎斯特频率，采样相位可能掩盖调制。";
+                case LIMIT_LOWER_MODULATED: return "下限：下一组（" + nx + "）位置仍有峰谷。请检查未分组条纹或文字标记。";
                 default: return "";
             }
         }
@@ -523,7 +523,8 @@ public final class LinePairAnalyzer {
      */
     public static void evaluate(Result r, double pixelMm, boolean useCtf, double threshold) {
         r.lpUnits = pixelMm > 0;
-        r.limit = Double.NaN; r.highest = Double.NaN; r.reference = null; r.limitIsLowerBound = false; r.limitToNextUnresolved = false;
+        r.limit = Double.NaN; r.highest = Double.NaN; r.highestPassing = Double.NaN;
+        r.reference = null; r.limitIsLowerBound = false; r.limitToNextUnresolved = false;
         r.limitLow = Double.NaN; r.limitHigh = Double.NaN; r.limitIsRange = false;
         r.limitType = LIMIT_NONE; r.detectFloor = Double.NaN;
         r.evalWarnings.clear();
@@ -585,8 +586,10 @@ public final class LinePairAnalyzer {
             double m = useCtf ? sorted.get(i).ctf : sorted.get(i).contrast;
             if (!Double.isNaN(m) && m >= threshold) last = i;
         }
+        if (last >= 0) r.highestPassing = sorted.get(last).freq;
         int block;
         r.byContrast = !useCtf;
+        r.evaluationThreshold = threshold;
         // the first group above the last passing one whose value is known (contrast is undefined for negative data)
         int failIdx = -1;
         for (int i = last + 1; last >= 0 && i < sorted.size() && failIdx < 0; i++) if (!Double.isNaN(useCtf ? sorted.get(i).ctf : sorted.get(i).contrast)) failIdx = i;

@@ -9,6 +9,39 @@ import java.awt.geom.RoundRectangle2D;
 public final class Widgets {
     private Widgets() {}
 
+    /** Preserve the controls when the chart is narrow on a scaled display. */
+    static final class ChartTools extends JPanel {
+        ChartTools(){super(null);setOpaque(false);}
+        private boolean stack(Dimension a,Dimension b){return getWidth()>0 && getWidth()<a.width+b.width+6;}
+        public Dimension getPreferredSize(){
+            if(getComponentCount()<2)return new Dimension(0,30);
+            Dimension a=getComponent(0).getPreferredSize(),b=getComponent(1).getPreferredSize();
+            return new Dimension(a.width+b.width+6,stack(a,b)?a.height+b.height+4:Math.max(a.height,b.height));
+        }
+        public Dimension getMinimumSize(){return new Dimension(280,32);}
+        public void doLayout(){
+            if(getComponentCount()<2)return;
+            Dimension a=getComponent(0).getPreferredSize(),b=getComponent(1).getPreferredSize();
+            boolean two=stack(a,b);
+            getComponent(0).setBounds(0,0,a.width,a.height);
+            getComponent(1).setBounds(Math.max(0,getWidth()-b.width),two?a.height+4:0,b.width,b.height);
+            if(getHeight()!=getPreferredSize().height)SwingUtilities.invokeLater(()->{if(getParent()!=null)getParent().revalidate();});
+        }
+    }
+
+    /** Size the sidebar to the visible data, without reserving a full chart of empty result tiles. */
+    static final class ResultBody extends JPanel {
+        ResultBody(CardLayout layout) { super(layout); setOpaque(false); }
+        @Override public Dimension getPreferredSize() {
+            for (Component c : getComponents()) if (c.isVisible()) return c.getPreferredSize();
+            return super.getPreferredSize();
+        }
+        @Override public Dimension getMinimumSize() {
+            for (Component c : getComponents()) if (c.isVisible()) return c.getMinimumSize();
+            return super.getMinimumSize();
+        }
+    }
+
     /** white rounded panel with a hairline border */
     public static class Card extends JPanel {
         public Card(LayoutManager lm) {
@@ -89,10 +122,10 @@ public final class Widgets {
         JButton b = new JButton(text, icon == null ? null : Icons.get(icon, 16, Color.WHITE)) {
             @Override public void updateUI() {
                 super.updateUI();
-                setBackground(Theme.accent()); setForeground(Color.WHITE);
+                setBackground(Theme.primaryFill()); setForeground(Color.WHITE);
             }
         };
-        b.setBackground(Theme.accent());
+        b.setBackground(Theme.primaryFill());
         b.setForeground(Color.WHITE);
         b.setFocusable(false);
         b.setIconTextGap(6);

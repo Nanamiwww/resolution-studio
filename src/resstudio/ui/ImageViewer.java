@@ -36,8 +36,8 @@ public class ImageViewer extends JComponent {
     private Overlay overlay;
     private Listener listener;
     private Shape outline;   // where the image really is on a straightened canvas (null = the whole canvas)
-    private String emptyTitle = "拖入图像文件，或点击上方「打开图像」";
-    private String emptyHint = "支持 TIFF、DICOM、PNG、JPEG、BMP、FITS 及无文件头的 RAW 数据";
+    private String emptyTitle = "拖入图像或项目";
+    private String emptyHint = "TIFF · DICOM · PNG · JPEG · BMP · FITS · RAW · .rsproj";
 
     // interaction
     private static final int NONE = -1, NEW = 0, MOVE = 1, PAN = 2, L_NEW = 3, L_P1 = 4, L_P2 = 5, L_MOVE = 6;
