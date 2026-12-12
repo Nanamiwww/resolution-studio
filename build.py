@@ -136,7 +136,7 @@ def files(folder):
 
 def project_bytes(path):
     data = path.read_bytes()
-    if path.suffix in {".java", ".py", ".sh", ".bat", ".yml", ".md", ".txt", ".cff"} or path.name in {".gitignore", ".gitattributes", "LICENSE"}:
+    if path.suffix in {".java", ".py", ".sh", ".bat", ".yml", ".md", ".txt", ".cff", ".csv", ".rsproj"} or path.name in {".gitignore", ".gitattributes", "LICENSE"}:
         return data.replace(b"\r\n", b"\n")
     return data
 
@@ -156,6 +156,33 @@ def portable_manual():
     guide = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\n]+)\)", r"\1 (\2)", guide)
     guide = re.sub(r"\[([^\]\n]+)\]\([^)]+\)", r"\1", guide)
     return guide.replace("`", "").replace("\n", "\r\n").encode("utf-8-sig")
+
+
+def verify_release_docs(version):
+    """Check release metadata on tag builds. Example readings keep their original version."""
+    tag = "v" + version
+    citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    fields = {k: v.strip().strip("\"'") for k, v in
+              re.findall(r"^([a-z-]+):[ \t]*(.+)$", citation, re.MULTILINE)}
+    if fields.get("version") != version or not fields.get("url", "").endswith("/releases/tag/" + tag):
+        raise ValueError("Update CITATION.cff version and release URL for " + tag)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields.get("date-released", "")):
+        raise ValueError("Missing date-released in CITATION.cff")
+    changes = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    if not re.search(r"^## " + re.escape(version) + r"(?:\s|$)", changes, re.MULTILINE):
+        raise ValueError("Add a CHANGELOG.md section for " + version)
+    manual = (ROOT / "docs/manual.md").read_text(encoding="utf-8")
+    if not re.search(r"本手册对应\s*" + re.escape(version) + r"(?:。|\s|$)", manual):
+        raise ValueError("Update the manual introduction for " + version)
+    notes = (ROOT / "docs/releases" / (tag + ".md")).read_text(encoding="utf-8")
+    if "## English summary" not in notes or version not in notes or not re.search(r"[一-鿿]", notes):
+        raise ValueError("Provide Chinese and English release notes for " + tag)
+    for name in ("README.md", "README.en.md"):
+        readme = (ROOT / name).read_text(encoding="utf-8")
+        for url in re.findall(r'(?:\]\(|\bsrc=")([^)"\s]+)', readme):
+            path = url.split("#", 1)[0]
+            if path and "://" not in path and not (ROOT / path).exists():
+                raise ValueError("Broken link in " + name + ": " + url)
 
 
 def package_jars(work, version):
@@ -182,6 +209,9 @@ def main():
     tag = os.environ.get("GITHUB_REF")
     if tag and tag.startswith("refs/tags/") and tag != "refs/tags/v" + version:
         raise ValueError("Tag and application version differ")
+    if tag and tag.startswith("refs/tags/"):
+        verify_release_docs(version)
+    subprocess.run([sys.executable, str(ROOT / "scripts/examples.py")], check=True)
     BUILD.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD) as temp:
         work = Path(temp)
@@ -200,23 +230,26 @@ def main():
         prefix = "Resolution-Studio-" + version
         source = work / (prefix + "-source.zip")
         contents = {}
-        samples = project_files(ROOT / "samples", {".tif",".txt"})
+        samples = project_files(ROOT / "samples", {".tif", ".txt", ".md", ".rsproj", ".csv", ".png"})
         for directory, entries in [("src",project_files(ROOT / "src",{".java"})), ("test",project_files(ROOT / "test",{".java",".py"})),
                                    ("samples", samples), (".github", project_files(ROOT / ".github", {".yml", ".md"})),
-                                   ("docs", project_files(ROOT / "docs", {".md", ".png"})),
+                                   ("docs", project_files(ROOT / "docs", {".md", ".png", ".gif"})),
                                    ("scripts", project_files(ROOT / "scripts", {".py"})),
                                    ("licenses", project_files(ROOT / "licenses", {".txt"}))]:
             contents.update({directory + "/" + k: v for k, v in entries.items()})
         for name in ["README.md", "README.en.md", "CHANGELOG.md", "CITATION.cff", "LICENSE",
                      "使用说明.txt", "build.py", "build.sh", "launcher.bat", "to_gbk.py", ".gitattributes", ".gitignore"]:
             contents[name] = project_bytes(ROOT / name)
+        archive_name = "docs/downloads/Resolution-Studio-examples.zip"
+        contents[archive_name] = (ROOT / archive_name).read_bytes()
         write_zip(source, {prefix + "-src/" + k: v for k, v in contents.items()})
         launcher = work / "launcher.bat"
         subprocess.run([sys.executable, str(ROOT / "to_gbk.py"), str(ROOT / "launcher.bat"), str(launcher)], check=True)
         release = work / (prefix + "-app.zip")
         bundle = {"Resolution-Studio.jar": standalone.read_bytes(), "插件版/Resolution_Studio.jar": plugin.read_bytes(),
                   "启动 Resolution Studio.bat": launcher.read_bytes(), "源码.zip": source.read_bytes(),
-                  "使用说明.txt": portable_manual(), "LICENSE": contents["LICENSE"]}
+                  "使用说明.txt": portable_manual(), "LICENSE": contents["LICENSE"],
+                  "CITATION.cff": contents["CITATION.cff"]}
         bundle.update({name: data for name, data in contents.items() if name.startswith("licenses/")})
         bundle.update({"示例图像/" + k: v for k, v in samples.items()})
         write_zip(release, {prefix + "/" + k: v for k, v in bundle.items()})

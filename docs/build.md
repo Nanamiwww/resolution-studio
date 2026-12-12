@@ -16,10 +16,14 @@ Windows 和带图形桌面的 Linux 可直接运行。无桌面的 Linux 可运�
 
 Windows 和 Ubuntu 的 GitHub Actions 会分别构建并测试。推送与程序版本一致的 `v` 标签后，发布任务从已通过检查的构建取包，复核清单的 SHA-256，再创建 Release。
 
-每版的中英文更新及升级提示可放在 `docs/releases/v<版本>.md`。下载表根据该次构建的 `SHA256SUMS.txt` 生成。使用新版本的 `-app.zip` 和历史完整包的原文件名均可生成直链。预览时运行以下命令，将版本替换为要核对的标签。
+每版的中英文更新及升级提示放在 `docs/releases/v<版本>.md`。下载链接根据该次构建的 `SHA256SUMS.txt` 生成。使用新版本的 `-app.zip` 和历史完整包的原文件名均可生成直链。预览时运行以下命令，将版本替换为要核对的标签。
 
 ```bash
 python scripts/release_notes.py v1.6.0 dist/SHA256SUMS.txt
 ```
 
-发布新版本时，同步更新 `CITATION.cff` 的版本、发布日期及发布页，补充 [更新记录](../CHANGELOG.md)。
+发布新版本时，同步更新 `CITATION.cff` 的版本、发布日期及发布页，补充[更新记录](../CHANGELOG.md)，检查中英文 README 与手册。标签构建会核对程序版本、手册、引用信息、更新记录与中英文发布说明。历史样本和实拍对照应保留取得读数时的版本。
+
+## 更新示例
+
+把示例及对应导出文件放在 `samples/`。项目中的图像引用要保留相对路径，清除本机路径信息。更新后运行 `python scripts/examples.py --write` 重建下载包，再将 ZIP 解压至其他目录，打开每个项目核对图像与重算结果。提交示例和 ZIP 前运行 `python scripts/examples.py`，构建也会检查项目指向的 TIFF、SHA-256 和下载包的文件内容。

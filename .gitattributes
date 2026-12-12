@@ -4,6 +4,10 @@
 *.bat text eol=lf
 *.tif binary
 *.png binary
+*.gif binary
+*.zip binary
+*.rsproj text eol=lf
+*.csv text eol=lf
 *.md text eol=lf
 *.txt text eol=lf
 *.yml text eol=lf

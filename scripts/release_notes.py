@@ -34,9 +34,18 @@ def render(tag, repository, manifest):
                  "## English summary\n\nDownload the application bundle above for Windows or ImageJ/Fiji. "
                  "[Changes in " + tag + "](" + changes + ").")
 
+    app = apps.pop()
+    bundle = manifest.with_name(app)
+    size = f" · {bundle.stat().st_size / (1024 ** 2):.1f} MiB" if bundle.is_file() else ""
+    # Archived releases predate the examples and the project license on main.
+    ref = "main" if app == prefix + ".zip" else tag
     template = (ROOT / ".github" / "release-template.md").read_text(encoding="utf-8")
-    return Template(template).substitute(asset_root=url + "/releases/download/" + tag,
-                                         app=apps.pop(), source=source, notes=notes)
+    return Template(template).substitute(
+        asset_root=url + "/releases/download/" + tag,
+        app=app, source=source, size=size, notes=notes,
+        docs=url + "/blob/" + ref,
+        banner=f"https://raw.githubusercontent.com/{repository}/{ref}/docs/images/banner.png",
+        examples=url + "/raw/" + ref + "/docs/downloads/Resolution-Studio-examples.zip")
 
 
 if __name__ == "__main__":

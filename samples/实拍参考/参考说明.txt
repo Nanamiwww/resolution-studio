@@ -1,6 +1,6 @@
 实拍选区的跨软件对照
 
-在刃边模式打开 TIFF，选择整张 24 × 32 图像。使用默认四倍过采样、默认窗函数和原始方向，像素尺寸留空。以下频率以 cycles/pixel 表示。
+在刃边模式打开 TIFF，选择整张 24 × 32 图像。使用默认四倍过采样、默认窗函数和原始方向，像素尺寸设为 0。以下频率以 cycles/pixel 表示。
 
 输入                    Resolution Studio 1.6.0                 IQ Analyzer
                         MTF50      MTF20      MTF10             MTF50      MTF20      MTF10

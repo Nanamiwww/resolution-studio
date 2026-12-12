@@ -1,0 +1,61 @@
+{
+  "format": "resolution-studio-project",
+  "version": 1,
+  "app": "Resolution Studio 1.6.0",
+  "saved": "2026-12-12 16:01:18",
+  "mode": "edge",
+  "image": {
+    "name": "示例_模拟钨刃边_139um.tif",
+    "path": "示例_模拟钨刃边_139um.tif",
+    "relative": "示例_模拟钨刃边_139um.tif",
+    "size": 1266221,
+    "sha256": "1328829600a837597a2a1089543043d4e84ba748d304d2a615745d62f8c1a430",
+    "frame": 1,
+    "average": false,
+    "colorMode": -1,
+    "colorNote": null
+  },
+  "pixel": {
+    "um": 139.00001167600098,
+    "aspect": 1,
+    "source": 1,
+    "label": "从文件读取",
+    "inheritedFrom": null,
+    "density": null,
+    "unconfirmed": false
+  },
+  "view": {
+    "lpAngle": null
+  },
+  "edge": {
+    "roi": [350, 120, 160, 260],
+    "oversample": 4,
+    "hamming": true,
+    "derivative": true,
+    "rotate": false,
+    "xrange": 0,
+    "tab": 0,
+    "counter": 0,
+    "current": {
+      "mtf20": 0.2512199960069869,
+      "mtf10": 0.30130594380532766,
+      "angleDeg": 3.1996924928932637,
+      "pixelSizeMm": 0.13900001167600098,
+      "status": "直接测量"
+    },
+    "saved": []
+  },
+  "lp": {
+    "tool": "line",
+    "rect": null,
+    "width": 20,
+    "sensitivity": 1,
+    "criterion": "ctf",
+    "threshold": 10,
+    "spec": "",
+    "coltman": false,
+    "showEdge": true,
+    "tab": 0,
+    "edits": []
+  }
+}
