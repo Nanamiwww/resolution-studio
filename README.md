@@ -6,9 +6,12 @@
 
 [![最新版本](https://img.shields.io/github/v/release/Nanamiwww/resolution-studio)](https://github.com/Nanamiwww/resolution-studio/releases/latest) [![Windows 和 Ubuntu 构建与测试](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Nanamiwww/resolution-studio/actions/workflows/build.yml) [![自有代码 MIT 许可](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![Windows 独立版在模拟钨刃边上框选 ROI，左侧显示图像与 MTF 曲线，右侧显示像素尺寸、倾角与测量结果](docs/images/edge.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/edge.png">
+  <img src="docs/images/edge-demo.gif" alt="拖动鼠标框选模拟钨刃边，依次点击 ESF、LSF 和 MTF，再点击加入对比。橙色圆环指示鼠标按下的位置。">
+</picture>
 
-**模拟钨刃边**　像素尺寸 139 µm，倾角 3.20°。图中选区的 MTF20 为 **1.81 lp/mm**，MTF10 为 **2.17 lp/mm**。[观看 17 秒操作演示](docs/images/edge-demo.gif) · [查看导出图](samples/results/MTF.png)
+**模拟钨刃边**　像素尺寸 139 µm，倾角 3.20°。图中选区的 MTF20 为 **1.81 lp/mm**，MTF10 为 **2.17 lp/mm**。[放大观看 17 秒演示](docs/images/edge-demo.gif) · [静态截图](docs/images/edge.png) · [查看导出图](samples/results/MTF.png)
 
 ## 启动并复现上图
 
